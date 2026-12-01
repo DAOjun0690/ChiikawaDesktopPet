@@ -238,6 +238,7 @@ public partial class CharacterWindow
         var animation = new DoubleAnimation(Left, plan.TargetX, TimeSpan.FromMilliseconds(plan.DurationMs));
         animation.Completed += (_, _) =>
         {
+            if (!_isWalking) return;
             BeginAnimation(LeftProperty, null);
             Left = plan.TargetX;
             _isWalking = false;
@@ -264,6 +265,7 @@ public partial class CharacterWindow
 
     private void PlayJump(BehaviorPlanner.JumpDirection? forcedDirection = null)
     {
+        bool horizontalMove = forcedDirection.HasValue || _walkEnabled;
         var (minX, maxX) = GetWalkJumpXBoundsInDips();
         double dipScale = GetDipScale();
         int charHeight = (int)_currentSpriteHeight;
@@ -302,7 +304,8 @@ public partial class CharacterWindow
             planMaxX - (int)Width,
             effectiveLandingY,
             SystemRandomSource.Shared,
-            forcedDirection);
+            forcedDirection,
+            horizontalMove);
         _isAnimating = true;
         _isFalling = true;
         _isJumping = true;

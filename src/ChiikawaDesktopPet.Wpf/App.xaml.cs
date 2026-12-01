@@ -200,6 +200,7 @@ public partial class App : Application
         MenuItem kickItem,
         MenuItem stopResumeItem,
         MenuItem jumpItem,
+        MenuItem walkItem,
         MenuItem clickThroughItem)
     {
         public string InstanceId { get; } = instanceId;
@@ -211,6 +212,7 @@ public partial class App : Application
         public MenuItem KickItem { get; } = kickItem;
         public MenuItem StopResumeItem { get; } = stopResumeItem;
         public MenuItem JumpItem { get; } = jumpItem;
+        public MenuItem WalkItem { get; } = walkItem;
         public MenuItem ClickThroughItem { get; } = clickThroughItem;
     }
 
@@ -234,6 +236,7 @@ public partial class App : Application
     private MenuItem? _playAnimationMenu;
     private MenuItem? _stopResumeMenu;
     private MenuItem? _jumpMenu;
+    private MenuItem? _walkMenu;
     private MenuItem? _clickThroughMenu;
     private MenuItem? _toggleAllClickThroughItem;
     private ToolStripSeparator? _clickThroughSeparator;
@@ -462,6 +465,9 @@ public partial class App : Application
 
         _jumpMenu = new MenuItem("停止/恢復隨機跳躍...") { Enabled = false };
         _trayContextMenu.Items.Add(_jumpMenu);
+
+        _walkMenu = new MenuItem("停止/恢復左右移動...") { Enabled = false };
+        _trayContextMenu.Items.Add(_walkMenu);
 
         _clickThroughMenu = new MenuItem("開啟/關閉滑鼠穿透...") { Enabled = false };
         _toggleAllClickThroughItem = new MenuItem(GetToggleAllClickThroughDisplayName(false));
@@ -817,6 +823,15 @@ public partial class App : Application
         _jumpMenu!.DropDownItems.Add(jumpItem);
         _jumpMenu.Enabled = true;
 
+        var walkItem = new MenuItem(window.WalkEnabled ? $"{displayName}（點擊以停用左右移動）" : $"{displayName}（點擊以啟用左右移動）");
+        walkItem.Click += (_, _) => window.ToggleWalk();
+        window.WalkEnabledChanged += enabled =>
+        {
+            walkItem.Text = enabled ? $"{displayName}（點擊以停用左右移動）" : $"{displayName}（點擊以啟用左右移動）";
+        };
+        _walkMenu!.DropDownItems.Add(walkItem);
+        _walkMenu.Enabled = true;
+
         var clickThroughItem = new MenuItem(window.ClickThrough ? $"{displayName}（點擊以停用穿透）" : $"{displayName}（點擊以啟用穿透）");
         clickThroughItem.Click += (_, _) => window.ToggleClickThrough();
         window.ClickThroughChanged += enabled =>
@@ -843,6 +858,7 @@ public partial class App : Application
             kickItem,
             stopResumeItem,
             jumpItem,
+            walkItem,
             clickThroughItem);
 
         _instances[instanceId] = instanceData;
@@ -853,6 +869,7 @@ public partial class App : Application
         window.ProfileChanged += ScheduleAutoSave;
         window.RandomAnimationsEnabledChanged += _ => ScheduleAutoSave();
         window.JumpEnabledChanged += _ => ScheduleAutoSave();
+        window.WalkEnabledChanged += _ => ScheduleAutoSave();
         window.OpacityChanged += (_, _) => ScheduleAutoSave();
         window.ClickThroughChanged += _ => ScheduleAutoSave();
         window.DefaultAnimationChanged += _ => ScheduleAutoSave();
@@ -871,6 +888,7 @@ public partial class App : Application
             _aliveMenu!.DropDownItems.Remove(data.KickItem);
             _stopResumeMenu!.DropDownItems.Remove(data.StopResumeItem);
             _jumpMenu!.DropDownItems.Remove(data.JumpItem);
+            _walkMenu!.DropDownItems.Remove(data.WalkItem);
             _clickThroughMenu!.DropDownItems.Remove(data.ClickThroughItem);
             UpdateToggleAllClickThroughText();
         }
@@ -881,6 +899,7 @@ public partial class App : Application
             _playAnimationMenu!.Enabled = false;
             _stopResumeMenu!.Enabled = false;
             _jumpMenu!.Enabled = false;
+            _walkMenu!.Enabled = false;
             _clickThroughMenu!.Enabled = false;
             if (IsAllHidden)
             {

@@ -53,11 +53,13 @@ public partial class CharacterWindow : Window, IClickThroughWindow
 
     public event Action<bool>? RandomAnimationsEnabledChanged;
     public event Action<bool>? JumpEnabledChanged;
+    public event Action<bool>? WalkEnabledChanged;
     public event Action? KickRequested;
     public event Action? SayHiRequested;
     public event Action? ProfileChanged;
 
     private bool _jumpEnabled = true;
+    private bool _walkEnabled = true;
     private bool _isShuttingDown;
     private bool _isSystemSuspended;
     public bool IsPetHidden { get; private set; }
@@ -960,6 +962,7 @@ public partial class CharacterWindow : Window, IClickThroughWindow
             DefaultAnimation = _defaultAnimation,
             RandomAnimationsEnabled = _randomAnimationsEnabled,
             JumpEnabled = _jumpEnabled,
+            WalkEnabled = _walkEnabled,
             Opacity = PetOpacity,
             SyncBubbleOpacity = SyncBubbleOpacity,
             ClickThrough = _clickThrough
@@ -996,6 +999,7 @@ public partial class CharacterWindow : Window, IClickThroughWindow
         SetDefaultAnimation(profile.DefaultAnimation);
         SetRandomAnimationsEnabled(profile.RandomAnimationsEnabled);
         SetJumpEnabled(profile.JumpEnabled);
+        SetWalkEnabled(profile.WalkEnabled);
 
         if (profile.Opacity > 0)
         {
@@ -1128,7 +1132,7 @@ public partial class CharacterWindow : Window, IClickThroughWindow
         _idleTimer.Stop();
         if (_randomAnimationsEnabled && !_isShuttingDown && !_isSystemSuspended && !_isAnimating && !_isDragging && !_isFalling && !_isInteracting && !IsPetHidden)
         {
-            var action = BehaviorPlanner.ChooseAutonomousAction(_otherAnimationNames, SystemRandomSource.Shared, _jumpEnabled);
+            var action = BehaviorPlanner.ChooseAutonomousAction(_otherAnimationNames, SystemRandomSource.Shared, _jumpEnabled, _walkEnabled);
             switch (action.Kind)
             {
                 case AutonomousActionKind.Jump:
@@ -1207,6 +1211,38 @@ public partial class CharacterWindow : Window, IClickThroughWindow
     }
 
     public void ToggleJump() => SetJumpEnabled(!_jumpEnabled);
+
+    public bool WalkEnabled => _walkEnabled;
+
+    public void SetWalkEnabled(bool enabled)
+    {
+        if (_walkEnabled == enabled) return;
+        _walkEnabled = enabled;
+
+        if (!_walkEnabled && _isWalking)
+        {
+            double currentLeft = Left;
+            BeginAnimation(LeftProperty, null);
+            Left = currentLeft;
+            _isWalking = false;
+            _loopCurrentAnimation = false;
+            _frameTimer.Stop();
+
+            if (_attachedHwnd != null && TryGetAttachedWindowBounds(out var currentRect))
+            {
+                _attachedRelativeX = Left - currentRect.Left * GetDipScale();
+            }
+
+            if (!_isShuttingDown && !_isDragging && !_isFalling && !_isInteracting && !IsPetHidden)
+            {
+                EnterIdleState();
+            }
+        }
+
+        WalkEnabledChanged?.Invoke(_walkEnabled);
+    }
+
+    public void ToggleWalk() => SetWalkEnabled(!_walkEnabled);
 
     private bool _isInteracting;
     public bool IsInteracting => _isInteracting;

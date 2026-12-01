@@ -21,24 +21,27 @@ public static partial class BehaviorPlanner
     /// minX/maxX are the usable horizontal bounds (e.g. the full multi-monitor virtual
     /// desktop) — see PlanWalk's minX/maxX doc for why this isn't just a single screenWidth
     /// starting at 0.
-    public static JumpPlan PlanJump(PetPoint currentPos, int characterHeight, int minX, int maxX, int landingY, IRandomSource random, JumpDirection? forcedDirection = null)
+    public static JumpPlan PlanJump(PetPoint currentPos, int characterHeight, int minX, int maxX, int landingY, IRandomSource random, JumpDirection? forcedDirection = null, bool allowHorizontalMove = true)
     {
         int directionRoll = forcedDirection.HasValue
             ? (forcedDirection.Value == JumpDirection.Left ? 0 : 1)
             : random.Next(0, 2);
-        if (!forcedDirection.HasValue && directionRoll == 1 && currentPos.X >= maxX - 100)
+        if (!forcedDirection.HasValue && allowHorizontalMove && directionRoll == 1 && currentPos.X >= maxX - 100)
             directionRoll = 0;
 
         int endRangeX;
-        if (directionRoll == 0 && currentPos.X > minX + 100)
+        if (!allowHorizontalMove)
         {
-            endRangeX = currentPos.X - random.Next(0, 101);
+            endRangeX = currentPos.X;
+        }
+        else if (directionRoll == 0 && currentPos.X > minX + 100)
+        {
+            endRangeX = Math.Clamp(currentPos.X - random.Next(0, 101), minX, maxX);
         }
         else
         {
-            endRangeX = currentPos.X + random.Next(0, 101);
+            endRangeX = Math.Clamp(currentPos.X + random.Next(0, 101), minX, maxX);
         }
-        endRangeX = Math.Clamp(endRangeX, minX, maxX);
 
         var direction = directionRoll == 0 ? JumpDirection.Left : JumpDirection.Right;
 

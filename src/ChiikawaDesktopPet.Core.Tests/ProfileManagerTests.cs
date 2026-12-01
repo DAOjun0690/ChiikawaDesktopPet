@@ -27,6 +27,7 @@ public class ProfileManagerTests
                     DefaultAnimation = "dance",
                     RandomAnimationsEnabled = false,
                     JumpEnabled = true,
+                    WalkEnabled = false,
                     Opacity = 0.6,
                     SyncBubbleOpacity = false,
                     ClickThrough = true
@@ -42,6 +43,7 @@ public class ProfileManagerTests
                     DefaultAnimation = null,
                     RandomAnimationsEnabled = true,
                     JumpEnabled = false,
+                    WalkEnabled = true,
                     Opacity = 1.0,
                     SyncBubbleOpacity = true,
                     ClickThrough = false
@@ -69,6 +71,7 @@ public class ProfileManagerTests
         Assert.Equal("dance", c1.DefaultAnimation);
         Assert.False(c1.RandomAnimationsEnabled);
         Assert.True(c1.JumpEnabled);
+        Assert.False(c1.WalkEnabled);
         Assert.Equal(0.6, c1.Opacity);
         Assert.False(c1.SyncBubbleOpacity);
         Assert.True(c1.ClickThrough);
@@ -83,6 +86,7 @@ public class ProfileManagerTests
         Assert.Null(c2.DefaultAnimation);
         Assert.True(c2.RandomAnimationsEnabled);
         Assert.False(c2.JumpEnabled);
+        Assert.True(c2.WalkEnabled);
         Assert.Equal(1.0, c2.Opacity);
         Assert.True(c2.SyncBubbleOpacity);
         Assert.False(c2.ClickThrough);

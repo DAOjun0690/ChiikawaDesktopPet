@@ -93,8 +93,11 @@ public partial class CharacterWindow
 
         var candidateActions = new List<Action>();
 
-        // Walk
-        candidateActions.Add(() => PlayWalk());
+        // Walk (if enabled)
+        if (_walkEnabled)
+        {
+            candidateActions.Add(() => PlayWalk());
+        }
 
         // Jump (if enabled and capable)
         if (_jumpEnabled && HasDirectionalCapability("jumpleft", "jumpright"))

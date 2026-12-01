@@ -52,6 +52,7 @@ public class ProfileWpfTests
             window.SetDefaultAnimation("cheer");
             window.SetRandomAnimationsEnabled(false);
             window.SetJumpEnabled(false);
+            window.SetWalkEnabled(false);
             window.SetOpacity(0.7, false);
             window.SetClickThrough(true);
 
@@ -67,6 +68,7 @@ public class ProfileWpfTests
             Assert.Equal("cheer", profileItem.DefaultAnimation);
             Assert.False(profileItem.RandomAnimationsEnabled);
             Assert.False(profileItem.JumpEnabled);
+            Assert.False(profileItem.WalkEnabled);
             Assert.Equal(0.7, profileItem.Opacity);
             Assert.False(profileItem.SyncBubbleOpacity);
             Assert.True(profileItem.ClickThrough);
@@ -92,6 +94,7 @@ public class ProfileWpfTests
                 DefaultAnimation = "dance",
                 RandomAnimationsEnabled = false,
                 JumpEnabled = false,
+                WalkEnabled = false,
                 Opacity = 0.45,
                 SyncBubbleOpacity = true,
                 ClickThrough = true
@@ -107,6 +110,7 @@ public class ProfileWpfTests
             Assert.Equal("dance", window.DefaultAnimation);
             Assert.False(window.RandomAnimationsEnabled);
             Assert.False(window.JumpEnabled);
+            Assert.False(window.WalkEnabled);
             Assert.Equal(0.45, window.PetOpacity);
             Assert.True(window.SyncBubbleOpacity);
             Assert.True(window.ClickThrough);

@@ -103,6 +103,15 @@ public partial class CharacterWindow
         randomJumpItem.Click += (_, _) => SetJumpEnabled(randomJumpItem.IsChecked);
         contextMenu.Items.Add(randomJumpItem);
 
+        var randomWalkItem = new MenuItem
+        {
+            Header = "允許左右移動",
+            IsCheckable = true,
+            IsChecked = _walkEnabled
+        };
+        randomWalkItem.Click += (_, _) => SetWalkEnabled(randomWalkItem.IsChecked);
+        contextMenu.Items.Add(randomWalkItem);
+
         var alwaysShowBubbleItem = new MenuItem
         {
             Header = "永久顯示對話框",

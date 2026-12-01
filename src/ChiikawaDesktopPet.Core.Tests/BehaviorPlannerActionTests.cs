@@ -63,5 +63,25 @@ public class BehaviorPlannerActionTests
         var result = BehaviorPlanner.ChooseAutonomousAction(new List<string> { "dance" }, random, allowJump: false);
         Assert.Equal(AutonomousActionKind.NoOp, result.Kind);
     }
+
+    [Theory]
+    [InlineData(10)]
+    [InlineData(25)]
+    [InlineData(44)]
+    public void ChooseAutonomousAction_WhenWalkDisabled_RedirectsWalkRollsToInPlaceAnimation(int roll)
+    {
+        var random = new FixedRandomSource(roll, 1);
+        var result = BehaviorPlanner.ChooseAutonomousAction(new List<string> { "dance", "tapdance" }, random, allowWalk: false);
+        Assert.Equal(AutonomousActionKind.PlayAnimation, result.Kind);
+        Assert.Equal("tapdance", result.AnimationName);
+    }
+
+    [Fact]
+    public void ChooseAutonomousAction_WhenWalkDisabledAndNoOtherAnimations_ReturnsNoOp()
+    {
+        var random = new FixedRandomSource(20);
+        var result = BehaviorPlanner.ChooseAutonomousAction(new List<string>(), random, allowWalk: false);
+        Assert.Equal(AutonomousActionKind.NoOp, result.Kind);
+    }
 }
 

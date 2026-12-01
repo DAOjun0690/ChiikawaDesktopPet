@@ -111,4 +111,26 @@ public class BehaviorPlannerJumpTests
         Assert.True(plan.LandTarget.X >= 0);
         Assert.True(plan.RiseTarget.X >= 0);
     }
+
+    [Fact]
+    public void PlanJump_WhenHorizontalMoveDisabled_JumpsVerticallyInPlace()
+    {
+        // directionRoll=0 (left), jumpHeight roll=120 (no horizontal offset roll consumed)
+        var random = new FixedRandomSource(0, 120);
+        var plan = BehaviorPlanner.PlanJump(
+            currentPos: new PetPoint(500, 800),
+            characterHeight: 100,
+            minX: 0,
+            maxX: 1920,
+            landingY: 1000,
+            random: random,
+            allowHorizontalMove: false);
+
+        Assert.Equal(BehaviorPlanner.JumpDirection.Left, plan.Direction);
+        Assert.Equal(500, plan.RiseTarget.X);
+        Assert.Equal(500, plan.LandTarget.X);
+        Assert.Equal(800 - 120 - 100, plan.RiseTarget.Y);
+        Assert.Equal(1000 - 100, plan.LandTarget.Y);
+        Assert.Equal(1200, plan.DurationMs);
+    }
 }
