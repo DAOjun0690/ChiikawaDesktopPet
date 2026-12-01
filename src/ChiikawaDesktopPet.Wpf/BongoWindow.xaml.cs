@@ -21,6 +21,7 @@ public partial class BongoWindow : Window, IClickThroughWindow
     private readonly BongoSpeedTracker _speedTracker;
     private readonly BongoBananaTracker _bananaTracker;
     private readonly BananaTreeAssets _bananaTreeAssets;
+    private readonly string? _bananaLogPath;
 
     private BongoSkin? _currentSkin;
     private readonly DispatcherTimer _rightPawResetTimer;
@@ -131,11 +132,22 @@ public partial class BongoWindow : Window, IClickThroughWindow
     }
 
     public BongoWindow(BongoConfig config, BongoSkinManager skinManager, GlobalKeyboardHook keyboardHook)
-        : this(config, skinManager, keyboardHook, new GlobalMouseHook())
+        : this(config, skinManager, keyboardHook, new GlobalMouseHook(), nowProvider: null, bananaLogPath: null)
     {
     }
 
     public BongoWindow(BongoConfig config, BongoSkinManager skinManager, GlobalKeyboardHook keyboardHook, GlobalMouseHook mouseHook)
+        : this(config, skinManager, keyboardHook, mouseHook, nowProvider: null, bananaLogPath: null)
+    {
+    }
+
+    internal BongoWindow(
+        BongoConfig config,
+        BongoSkinManager skinManager,
+        GlobalKeyboardHook keyboardHook,
+        GlobalMouseHook mouseHook,
+        Func<DateTimeOffset>? nowProvider,
+        string? bananaLogPath = null)
     {
         InitializeComponent();
 
@@ -143,6 +155,7 @@ public partial class BongoWindow : Window, IClickThroughWindow
         _skinManager = skinManager;
         _keyboardHook = keyboardHook;
         _mouseHook = mouseHook;
+        _bananaLogPath = bananaLogPath;
 
         _speedTracker = new BongoSpeedTracker
         {
@@ -150,7 +163,7 @@ public partial class BongoWindow : Window, IClickThroughWindow
             OverdriveCpmThreshold = _config.OverdriveCpmThreshold
         };
 
-        _bananaTracker = BongoBananaTracker.FromConfig(_config);
+        _bananaTracker = BongoBananaTracker.FromConfig(_config, nowProvider);
         _bananaTreeAssets = _skinManager.LoadBananaTreeAssets();
         BananaTreeBaseImage.Source = _bananaTreeAssets.TreeBase;
 
@@ -573,6 +586,22 @@ public partial class BongoWindow : Window, IClickThroughWindow
         }
     }
 
+    private void OnBananaTreeToolTipOpening(object sender, ToolTipEventArgs e)
+    {
+        RefreshBananaTooltip();
+    }
+
+    internal void RefreshBananaTooltip()
+    {
+        bool rolledOver = _bananaTracker.EnsureCurrentLocalDate();
+        BananaTreeContainer.ToolTip = _bananaTracker.FormatTooltip(CanCurrentSkinEatBanana);
+        if (rolledOver)
+        {
+            _bananaTracker.SyncToConfig(_config);
+            BananaStatsChanged?.Invoke();
+        }
+    }
+
     private void OnBananaTreeMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (e.ButtonState != MouseButtonState.Pressed) return;
@@ -591,12 +620,14 @@ public partial class BongoWindow : Window, IClickThroughWindow
             return false;
         }
 
-        if (!_bananaTracker.TryHarvest())
+        if (!_bananaTracker.TryHarvest(out DateTimeOffset harvestedAt))
         {
             return false;
         }
 
         _bananaTracker.SyncToConfig(_config);
+        var logEntry = _bananaTracker.CreateEatLogEntry(harvestedAt, _config.CurrentSkinKey);
+        SettingsManager.AppendBananaEatLog(logEntry, _bananaLogPath);
         UpdateBananaTreeVisuals();
         StartEatingAnimation();
 

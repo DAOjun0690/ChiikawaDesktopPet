@@ -143,6 +143,91 @@ public class BongoBananaTreeTests
     }
 
     [Fact]
+    public void BongoWindow_BananaEatWritesJsonlLog_AndTooltipRefreshesAcrossLocalMidnight()
+    {
+        Exception? failure = null;
+        string tempLogDir = Path.Combine(Path.GetTempPath(), $"yaha_wpf_banana_log_{Guid.NewGuid():N}");
+        string tempLogPath = Path.Combine(tempLogDir, "banana.log");
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var currentNow = new DateTimeOffset(2026, 11, 30, 23, 59, 0, TimeSpan.FromHours(8));
+                var config = new BongoConfig
+                {
+                    IsEnabled = true,
+                    CurrentSkinKey = "chesthair_monkey",
+                    BananaThreshold = 2
+                };
+                var skinManager = new BongoSkinManager();
+                using var keyboardHook = new GlobalKeyboardHook();
+                using var mouseHook = new GlobalMouseHook();
+                var window = new BongoWindow(
+                    config,
+                    skinManager,
+                    keyboardHook,
+                    mouseHook,
+                    nowProvider: () => currentNow,
+                    bananaLogPath: tempLogPath);
+                window.ApplySkin("chesthair_monkey");
+
+                // Grow to ripe and eat on 2026-11-30
+                window.ProcessKeyDownOnUiThread(BongoBananaTracker.VkLControl);
+                window.ProcessKeyDownOnUiThread(BongoBananaTracker.VkC);
+                window.ProcessKeyUpOnUiThread(BongoBananaTracker.VkC);
+                window.ProcessKeyDownOnUiThread(BongoBananaTracker.VkV);
+                window.ProcessKeyUpOnUiThread(BongoBananaTracker.VkV);
+                window.ProcessKeyUpOnUiThread(BongoBananaTracker.VkLControl);
+
+                Assert.True(window.TryEatRipeBanana());
+                Assert.Equal(1, config.DailyBananasEatenCount);
+                Assert.Equal("2026-11-30", config.DailyBananasEatenDate);
+                Assert.Contains("今日吃掉：1 根｜累計吃掉：1 根", window.BananaTreeContainer.ToolTip?.ToString() ?? string.Empty);
+
+                // Verify JSONL log entry was written
+                Assert.True(File.Exists(tempLogPath));
+                string[] lines = File.ReadAllLines(tempLogPath);
+                Assert.Single(lines);
+                var entry = System.Text.Json.JsonSerializer.Deserialize(lines[0], BananaLogJsonContext.Default.BananaEatLogEntry);
+                Assert.NotNull(entry);
+                Assert.Equal("2026-11-30T23:59:00+08:00", entry.Timestamp);
+                Assert.Equal("2026-11-30", entry.Date);
+                Assert.Equal(1, entry.TodayCount);
+                Assert.Equal(1, entry.TotalCount);
+                Assert.Equal(2, entry.TotalCopyPaste);
+                Assert.Equal("chesthair_monkey", entry.Skin);
+
+                // Roll over past local midnight -> RefreshBananaTooltip resets daily count to 0
+                currentNow = new DateTimeOffset(2026, 12, 1, 0, 1, 0, TimeSpan.FromHours(8));
+                int statsSavedAfterRollover = 0;
+                window.BananaStatsChanged += () => statsSavedAfterRollover++;
+                window.RefreshBananaTooltip();
+
+                Assert.Equal(0, config.DailyBananasEatenCount);
+                Assert.Equal("2026-12-01", config.DailyBananasEatenDate);
+                Assert.Equal(1, config.TotalBananasEaten);
+                Assert.Equal(1, statsSavedAfterRollover);
+                Assert.Contains("今日吃掉：0 根｜累計吃掉：1 根", window.BananaTreeContainer.ToolTip?.ToString() ?? string.Empty);
+
+                window.Close();
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        try
+        {
+            if (Directory.Exists(tempLogDir)) Directory.Delete(tempLogDir, recursive: true);
+        }
+        catch { }
+        Assert.Null(failure);
+    }
+
+    [Fact]
     public void BongoWindow_RenderVerificationScreenshots_ProducesNonEmptyImages()
     {
         Exception? failure = null;

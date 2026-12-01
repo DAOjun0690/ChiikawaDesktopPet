@@ -1,13 +1,27 @@
 // src/ChiikawaDesktopPet.Core/SettingsManager.cs
 using System;
 using System.IO;
+using System.Text;
 using System.Text.Json;
 
 namespace ChiikawaDesktopPet.Core;
 
+public sealed class BananaEatLogEntry
+{
+    public string Timestamp { get; set; } = string.Empty;
+    public string Date { get; set; } = string.Empty;
+    public int TodayCount { get; set; }
+    public int TotalCount { get; set; }
+    public int TotalCopyPaste { get; set; }
+    public string Skin { get; set; } = string.Empty;
+}
+
 public static class SettingsManager
 {
+    public const string ConfigFolderName = "config";
     private static readonly object FileLock = new();
+    private static readonly object BananaLogLock = new();
+    private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
 
     public static string GetSettingsFilePath()
     {
@@ -19,35 +33,116 @@ public static class SettingsManager
         return ResolveFilePath("autosave_profile.json");
     }
 
-    private static string ResolveFilePath(string fileName)
+    public static string GetBananaLogFilePath()
     {
+        return ResolveFilePath("banana.log");
+    }
+
+    internal static string ResolveFilePath(
+        string fileName,
+        string? baseDirectoryOverride = null,
+        string? fallbackRootOverride = null)
+    {
+        string primaryRoot = baseDirectoryOverride ?? AppContext.BaseDirectory;
         try
         {
-            string appDir = AppContext.BaseDirectory;
-            string primaryPath = Path.Combine(appDir, fileName);
+            string primaryConfigDir = Path.Combine(primaryRoot, ConfigFolderName);
+            string primaryPath = Path.Combine(primaryConfigDir, fileName);
+            string legacyPath = Path.Combine(primaryRoot, fileName);
 
-            if (File.Exists(primaryPath))
-            {
-                return primaryPath;
-            }
-
-            // Test directory write permission with a probe file, then delete it immediately.
-            string probePath = Path.Combine(appDir, $".probe_{Guid.NewGuid():N}.tmp");
-            using (var fs = new FileStream(probePath, FileMode.CreateNew, FileAccess.ReadWrite))
-            {
-            }
-            try { File.Delete(probePath); } catch { }
+            EnsureDirectoryWritable(primaryConfigDir, primaryPath);
+            TryMigrateLegacyFile(legacyPath, primaryPath);
             return primaryPath;
         }
         catch
         {
-            string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            string appFolder = Path.Combine(localAppData, "ChiikawaDesktopPet");
-            if (!Directory.Exists(appFolder))
+            string fallbackRoot = fallbackRootOverride
+                ?? Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "ChiikawaDesktopPet");
+            string fallbackConfigDir = Path.Combine(fallbackRoot, ConfigFolderName);
+            string fallbackPath = Path.Combine(fallbackConfigDir, fileName);
+            string legacyFallbackPath = Path.Combine(fallbackRoot, fileName);
+
+            if (!Directory.Exists(fallbackConfigDir))
             {
-                Directory.CreateDirectory(appFolder);
+                Directory.CreateDirectory(fallbackConfigDir);
             }
-            return Path.Combine(appFolder, fileName);
+
+            TryMigrateLegacyFile(legacyFallbackPath, fallbackPath);
+            return fallbackPath;
+        }
+    }
+
+    private static void EnsureDirectoryWritable(string configDir, string targetPath)
+    {
+        if (!Directory.Exists(configDir))
+        {
+            Directory.CreateDirectory(configDir);
+        }
+
+        if (File.Exists(targetPath))
+        {
+            return;
+        }
+
+        // Test directory write permission with a probe file, then delete it immediately.
+        string probePath = Path.Combine(configDir, $".probe_{Guid.NewGuid():N}.tmp");
+        using (var fs = new FileStream(probePath, FileMode.CreateNew, FileAccess.ReadWrite))
+        {
+        }
+        try { File.Delete(probePath); } catch { }
+    }
+
+    private static void TryMigrateLegacyFile(string legacyPath, string targetPath)
+    {
+        try
+        {
+            lock (FileLock)
+            {
+                if (File.Exists(targetPath) || !File.Exists(legacyPath))
+                {
+                    return;
+                }
+
+                try
+                {
+                    File.Move(legacyPath, targetPath);
+                }
+                catch
+                {
+                    // Fallback to copy if source file cannot be moved (e.g. cross-volume or handle busy)
+                    File.Copy(legacyPath, targetPath, overwrite: false);
+                }
+            }
+        }
+        catch
+        {
+            // Never allow legacy migration failure to block path resolution
+        }
+    }
+
+    public static void AppendBananaEatLog(BananaEatLogEntry entry, string? customPath = null)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        string path = customPath ?? GetBananaLogFilePath();
+        try
+        {
+            lock (BananaLogLock)
+            {
+                string? dir = Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+                {
+                    Directory.CreateDirectory(dir);
+                }
+
+                string line = JsonSerializer.Serialize(entry, BananaLogJsonContext.Default.BananaEatLogEntry);
+                File.AppendAllText(path, line + Environment.NewLine, Utf8NoBom);
+            }
+        }
+        catch
+        {
+            // Suppress secondary IO exception
         }
     }
 

@@ -16,3 +16,12 @@ public sealed partial class ConfigJsonContext : JsonSerializerContext
 {
 }
 
+[JsonSourceGenerationOptions(
+    WriteIndented = false,
+    PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    PropertyNameCaseInsensitive = true)]
+[JsonSerializable(typeof(BananaEatLogEntry))]
+public sealed partial class BananaLogJsonContext : JsonSerializerContext
+{
+}
+

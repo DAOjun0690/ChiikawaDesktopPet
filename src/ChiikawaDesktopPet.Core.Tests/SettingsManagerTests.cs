@@ -56,22 +56,150 @@ public class SettingsManagerTests
     }
 
     [Fact]
-    public void GetAutoSaveProfilePath_ReturnsValidPath()
+    public void GetAutoSaveProfilePath_ReturnsValidPathInConfigFolder()
     {
         string path = SettingsManager.GetAutoSaveProfilePath();
         Assert.False(string.IsNullOrWhiteSpace(path));
-        Assert.EndsWith("autosave_profile.json", path, StringComparison.OrdinalIgnoreCase);
+        Assert.EndsWith(
+            Path.Combine(SettingsManager.ConfigFolderName, "autosave_profile.json"),
+            path,
+            StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
-    public void GetSettingsFilePath_DoesNotCreateEmptyFileOnDisk()
+    public void GetSettingsFilePath_DoesNotCreateEmptyFileOnDisk_AndUsesConfigFolder()
     {
         string path = SettingsManager.GetSettingsFilePath();
         Assert.False(string.IsNullOrWhiteSpace(path));
+        Assert.EndsWith(
+            Path.Combine(SettingsManager.ConfigFolderName, "settings.json"),
+            path,
+            StringComparison.OrdinalIgnoreCase);
         // Calling GetSettingsFilePath should NOT create the file if it didn't exist
         if (!File.Exists(path))
         {
             Assert.False(File.Exists(path));
+        }
+    }
+
+    [Fact]
+    public void GetBananaLogFilePath_UsesConfigFolder()
+    {
+        string path = SettingsManager.GetBananaLogFilePath();
+        Assert.False(string.IsNullOrWhiteSpace(path));
+        Assert.EndsWith(
+            Path.Combine(SettingsManager.ConfigFolderName, "banana.log"),
+            path,
+            StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void ResolveFilePath_MigratesLegacyRootFileToConfigFolder()
+    {
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"yaha_cfg_migrate_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        string legacyFile = Path.Combine(tempRoot, "settings.json");
+        string expectedNewFile = Path.Combine(tempRoot, SettingsManager.ConfigFolderName, "settings.json");
+        File.WriteAllText(legacyFile, """{"SoftwareRendering":true}""");
+
+        try
+        {
+            string resolved = SettingsManager.ResolveFilePath("settings.json", baseDirectoryOverride: tempRoot);
+            Assert.Equal(expectedNewFile, resolved);
+            Assert.True(File.Exists(expectedNewFile));
+            Assert.False(File.Exists(legacyFile));
+
+            var loaded = SettingsManager.Load(resolved);
+            Assert.True(loaded.SoftwareRendering);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void ResolveFilePath_DoesNotOverwriteExistingConfigFileWhenLegacyExists()
+    {
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"yaha_cfg_nooverwrite_{Guid.NewGuid():N}");
+        string configDir = Path.Combine(tempRoot, SettingsManager.ConfigFolderName);
+        Directory.CreateDirectory(configDir);
+        string legacyFile = Path.Combine(tempRoot, "settings.json");
+        string existingNewFile = Path.Combine(configDir, "settings.json");
+        File.WriteAllText(legacyFile, """{"SoftwareRendering":true}""");
+        File.WriteAllText(existingNewFile, """{"SoftwareRendering":false}""");
+
+        try
+        {
+            string resolved = SettingsManager.ResolveFilePath("settings.json", baseDirectoryOverride: tempRoot);
+            Assert.Equal(existingNewFile, resolved);
+            var loaded = SettingsManager.Load(resolved);
+            Assert.False(loaded.SoftwareRendering);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void AppendBananaEatLog_AppendsValidJsonLines()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"yaha_banana_log_{Guid.NewGuid():N}");
+        string logPath = Path.Combine(tempDir, "config", "banana.log");
+
+        try
+        {
+            SettingsManager.AppendBananaEatLog(new BananaEatLogEntry
+            {
+                Timestamp = "2026-11-30T16:30:12+08:00",
+                Date = "2026-11-30",
+                TodayCount = 1,
+                TotalCount = 10,
+                TotalCopyPaste = 200,
+                Skin = "chesthair_monkey"
+            }, logPath);
+
+            SettingsManager.AppendBananaEatLog(new BananaEatLogEntry
+            {
+                Timestamp = "2026-11-30T17:45:00+08:00",
+                Date = "2026-11-30",
+                TodayCount = 2,
+                TotalCount = 11,
+                TotalCopyPaste = 220,
+                Skin = "chesthair_monkey"
+            }, logPath);
+
+            string[] lines = File.ReadAllLines(logPath);
+            Assert.Equal(2, lines.Length);
+
+            var first = System.Text.Json.JsonSerializer.Deserialize(lines[0], BananaLogJsonContext.Default.BananaEatLogEntry);
+            var second = System.Text.Json.JsonSerializer.Deserialize(lines[1], BananaLogJsonContext.Default.BananaEatLogEntry);
+
+            Assert.NotNull(first);
+            Assert.Equal("2026-11-30T16:30:12+08:00", first.Timestamp);
+            Assert.Equal("2026-11-30", first.Date);
+            Assert.Equal(1, first.TodayCount);
+            Assert.Equal(10, first.TotalCount);
+            Assert.Equal(200, first.TotalCopyPaste);
+            Assert.Equal("chesthair_monkey", first.Skin);
+
+            Assert.NotNull(second);
+            Assert.Equal(2, second.TodayCount);
+            Assert.Equal(11, second.TotalCount);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
         }
     }
 

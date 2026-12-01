@@ -106,7 +106,8 @@
                   VerticalAlignment="Bottom"
                   Margin="0,0,-10,0"
                   Background="Transparent"
-                  MouseLeftButtonDown="OnBananaTreeMouseLeftButtonDown">
+                  MouseLeftButtonDown="OnBananaTreeMouseLeftButtonDown"
+                  ToolTipOpening="OnBananaTreeToolTipOpening">
                 <Image x:Name="BananaTreeBaseImage"
                        Stretch="None"
                        HorizontalAlignment="Center"
