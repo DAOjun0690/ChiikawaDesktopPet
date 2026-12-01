@@ -33,5 +33,6 @@ public class BongoConfig
     public int TotalBananasEaten { get; set; } = 0;
     public string? DailyBananasEatenDate { get; set; }
     public int DailyBananasEatenCount { get; set; } = 0;
+    public int DailyCopyPasteCount { get; set; } = 0;
 }
 

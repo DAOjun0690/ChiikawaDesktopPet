@@ -58,10 +58,31 @@ public class BongoBananaTreeTests
                 int statsSavedCount = 0;
                 window.BananaStatsChanged += () => statsSavedCount++;
 
-                // Initial state: empty tree, fruit collapsed
-                Assert.Equal(BananaGrowthStage.Empty, window.CurrentBananaStage);
-                Assert.Equal(Visibility.Collapsed, window.BananaFruitImage.Visibility);
+                // Non-monkey skin (chiikawa): banana tree is collapsed and Ctrl+C/V is NOT tracked
+                Assert.False(window.HasBananaTreeForCurrentSkin);
                 Assert.False(window.CanCurrentSkinEatBanana);
+                Assert.Equal(Visibility.Collapsed, window.BananaTreeContainer.Visibility);
+                Assert.Equal(Visibility.Collapsed, window.BananaFruitImage.Visibility);
+                Assert.Null(window.BananaTreeContainer.ToolTip);
+
+                window.ProcessKeyDownOnUiThread(BongoBananaTracker.VkLControl);
+                window.ProcessKeyDownOnUiThread(BongoBananaTracker.VkC);
+                window.ProcessKeyUpOnUiThread(BongoBananaTracker.VkC);
+                window.ProcessKeyDownOnUiThread(BongoBananaTracker.VkV);
+                window.ProcessKeyUpOnUiThread(BongoBananaTracker.VkV);
+                window.ProcessKeyUpOnUiThread(BongoBananaTracker.VkLControl);
+                Assert.Equal(0, window.BananaTracker.CurrentProgress);
+                Assert.Equal(0, window.BananaTracker.TodayCopyPasteCount);
+                Assert.Equal(0, window.BananaTracker.TotalCopyPasteCount);
+                Assert.Equal(BananaGrowthStage.Empty, window.CurrentBananaStage);
+                Assert.False(window.TryEatRipeBanana());
+
+                // Switch to chesthair_monkey -> banana tree appears and tracks Ctrl+C / Ctrl+V
+                window.ApplySkin("chesthair_monkey");
+                Assert.True(window.HasBananaTreeForCurrentSkin);
+                Assert.True(window.CanCurrentSkinEatBanana);
+                Assert.Equal(Visibility.Visible, window.BananaTreeContainer.Visibility);
+                Assert.Equal(Visibility.Collapsed, window.BananaFruitImage.Visibility);
 
                 // Simulate 4 Ctrl+C / Ctrl+V presses (with a repeated C key-down that must be ignored)
                 window.ProcessKeyDownOnUiThread(BongoBananaTracker.VkLControl);
@@ -69,6 +90,7 @@ public class BongoBananaTreeTests
                 window.ProcessKeyDownOnUiThread(BongoBananaTracker.VkC); // key-repeat ignored
                 window.ProcessKeyUpOnUiThread(BongoBananaTracker.VkC);
                 Assert.Equal(1, window.BananaTracker.CurrentProgress);
+                Assert.Equal(1, window.BananaTracker.TodayCopyPasteCount);
                 Assert.Equal(BananaGrowthStage.Sprout, window.CurrentBananaStage);
                 Assert.Equal(Visibility.Visible, window.BananaFruitImage.Visibility);
 
@@ -85,16 +107,24 @@ public class BongoBananaTreeTests
                 window.ProcessKeyUpOnUiThread(BongoBananaTracker.VkLControl);
                 Assert.Equal(BananaGrowthStage.Ripe, window.CurrentBananaStage);
                 Assert.Equal(4, config.BananaCopyPasteProgress);
+                Assert.Equal(4, config.DailyCopyPasteCount);
                 Assert.Equal(4, config.TotalCopyPasteCount);
+                Assert.Contains("左鍵點擊餵猴子吃", window.BananaTreeContainer.ToolTip?.ToString() ?? string.Empty);
 
-                // Non-monkey skin (chiikawa) cannot eat ripe banana
+                // Switching to non-monkey hides tree, pauses tracking, and preserves monkey's ripe progress
+                window.ApplySkin("chiikawa");
+                Assert.Equal(Visibility.Collapsed, window.BananaTreeContainer.Visibility);
                 Assert.False(window.TryEatRipeBanana());
-                Assert.False(window.IsEatingBanana);
-                Assert.Equal(BananaGrowthStage.Ripe, window.CurrentBananaStage);
-                Assert.Contains("切換至猴子造型", window.BananaTreeContainer.ToolTip?.ToString() ?? string.Empty);
+                window.ProcessKeyDownOnUiThread(BongoBananaTracker.VkLControl);
+                window.ProcessKeyDownOnUiThread(BongoBananaTracker.VkC);
+                window.ProcessKeyUpOnUiThread(BongoBananaTracker.VkC);
+                window.ProcessKeyUpOnUiThread(BongoBananaTracker.VkLControl);
+                Assert.Equal(4, config.TotalCopyPasteCount);
+                Assert.Equal(4, config.BananaCopyPasteProgress);
 
-                // Switch to chesthair_monkey -> now eating works!
+                // Switch back to chesthair_monkey -> ripe banana is preserved and can be eaten!
                 window.ApplySkin("chesthair_monkey");
+                Assert.Equal(Visibility.Visible, window.BananaTreeContainer.Visibility);
                 Assert.True(window.CanCurrentSkinEatBanana);
                 Assert.Contains("左鍵點擊餵猴子吃", window.BananaTreeContainer.ToolTip?.ToString() ?? string.Empty);
 
@@ -181,8 +211,11 @@ public class BongoBananaTreeTests
 
                 Assert.True(window.TryEatRipeBanana());
                 Assert.Equal(1, config.DailyBananasEatenCount);
+                Assert.Equal(2, config.DailyCopyPasteCount);
                 Assert.Equal("2026-11-30", config.DailyBananasEatenDate);
-                Assert.Contains("今日吃掉：1 根｜累計吃掉：1 根", window.BananaTreeContainer.ToolTip?.ToString() ?? string.Empty);
+                string beforeMidnightTooltip = window.BananaTreeContainer.ToolTip?.ToString() ?? string.Empty;
+                Assert.Contains("今日複製貼上：2 次｜累計複製貼上：2 次", beforeMidnightTooltip);
+                Assert.Contains("今日吃掉：1 根｜累計吃掉：1 根", beforeMidnightTooltip);
 
                 // Verify JSONL log entry was written
                 Assert.True(File.Exists(tempLogPath));
@@ -197,17 +230,21 @@ public class BongoBananaTreeTests
                 Assert.Equal(2, entry.TotalCopyPaste);
                 Assert.Equal("chesthair_monkey", entry.Skin);
 
-                // Roll over past local midnight -> RefreshBananaTooltip resets daily count to 0
+                // Roll over past local midnight -> RefreshBananaTooltip resets daily counts to 0
                 currentNow = new DateTimeOffset(2026, 12, 1, 0, 1, 0, TimeSpan.FromHours(8));
                 int statsSavedAfterRollover = 0;
                 window.BananaStatsChanged += () => statsSavedAfterRollover++;
                 window.RefreshBananaTooltip();
 
                 Assert.Equal(0, config.DailyBananasEatenCount);
+                Assert.Equal(0, config.DailyCopyPasteCount);
                 Assert.Equal("2026-12-01", config.DailyBananasEatenDate);
                 Assert.Equal(1, config.TotalBananasEaten);
+                Assert.Equal(2, config.TotalCopyPasteCount);
                 Assert.Equal(1, statsSavedAfterRollover);
-                Assert.Contains("今日吃掉：0 根｜累計吃掉：1 根", window.BananaTreeContainer.ToolTip?.ToString() ?? string.Empty);
+                string afterMidnightTooltip = window.BananaTreeContainer.ToolTip?.ToString() ?? string.Empty;
+                Assert.Contains("今日複製貼上：0 次｜累計複製貼上：2 次", afterMidnightTooltip);
+                Assert.Contains("今日吃掉：0 根｜累計吃掉：1 根", afterMidnightTooltip);
 
                 window.Close();
             }
@@ -224,6 +261,54 @@ public class BongoBananaTreeTests
             if (Directory.Exists(tempLogDir)) Directory.Delete(tempLogDir, recursive: true);
         }
         catch { }
+        Assert.Null(failure);
+    }
+
+    [Fact]
+    public void BongoWindow_SwitchingBetweenMonkeyAndOtherSkin_AnchorsPetPosition()
+    {
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var config = new BongoConfig
+                {
+                    IsEnabled = true,
+                    CurrentSkinKey = "chesthair_monkey",
+                    Scale = 1.0
+                };
+                var skinManager = new BongoSkinManager();
+                using var keyboardHook = new GlobalKeyboardHook();
+                using var mouseHook = new GlobalMouseHook();
+                var window = new BongoWindow(config, skinManager, keyboardHook, mouseHook);
+                window.ApplyScale(1.0);
+                window.ApplySkin("chesthair_monkey");
+                window.Left = 500;
+                window.Top = 300;
+
+                Assert.Equal(Visibility.Visible, window.BananaTreeContainer.Visibility);
+
+                // Switch to non-monkey skin: tree collapses (118 * 1.0 * 0.5 = 59 DIP), so Left shifts right by 59 to keep pet anchored
+                window.ApplySkin("chiikawa");
+                Assert.Equal(Visibility.Collapsed, window.BananaTreeContainer.Visibility);
+                Assert.Equal(559.0, window.Left, precision: 1);
+
+                // Switch back to monkey: tree reappears, so Left shifts back to 500
+                window.ApplySkin("chesthair_monkey");
+                Assert.Equal(Visibility.Visible, window.BananaTreeContainer.Visibility);
+                Assert.Equal(500.0, window.Left, precision: 1);
+
+                window.Close();
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
         Assert.Null(failure);
     }
 

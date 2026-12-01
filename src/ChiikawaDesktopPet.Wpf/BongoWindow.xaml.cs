@@ -13,6 +13,9 @@ namespace ChiikawaDesktopPet.Wpf;
 public partial class BongoWindow : Window, IClickThroughWindow
 {
     public const double BaseVisualScale = 0.5;
+    private const double BananaTreeLayoutWidth = 118.0; // Width 128 + right margin -10
+    private const double PetOnlyDefaultWidth = 320.0;
+    private const double PetWithBananaTreeDefaultWidth = PetOnlyDefaultWidth + BananaTreeLayoutWidth;
 
     private readonly BongoConfig _config;
     private readonly BongoSkinManager _skinManager;
@@ -67,7 +70,11 @@ public partial class BongoWindow : Window, IClickThroughWindow
     public BongoConfig Config => _config;
     public BongoBananaTracker BananaTracker => _bananaTracker;
     public bool IsEatingBanana => _isEatingBanana;
-    public bool CanCurrentSkinEatBanana => _currentSkin != null && _currentSkin.EatFrames.Count > 0;
+    public bool HasBananaTreeForCurrentSkin =>
+        _currentSkin != null &&
+        (string.Equals(_currentSkin.Info.Key, "chesthair_monkey", StringComparison.OrdinalIgnoreCase) ||
+         _currentSkin.EatFrames.Count > 0);
+    public bool CanCurrentSkinEatBanana => HasBananaTreeForCurrentSkin && _currentSkin != null && _currentSkin.EatFrames.Count > 0;
     public BananaGrowthStage CurrentBananaStage => _bananaTracker.Stage;
 
     public event Action? VisibilityChanged;
@@ -294,10 +301,30 @@ public partial class BongoWindow : Window, IClickThroughWindow
         RebuildContextMenu();
     }
 
+    private double GetDefaultUnscaledWidth() =>
+        HasBananaTreeForCurrentSkin ? PetWithBananaTreeDefaultWidth : PetOnlyDefaultWidth;
+
+    private double GetPetLeftOffsetInWindow(bool isTreeVisible)
+    {
+        if (ActualWidth > 0 && BongoPetLayers.ActualWidth > 0)
+        {
+            try
+            {
+                return BongoPetLayers.TranslatePoint(new Point(0, 0), this).X;
+            }
+            catch (InvalidOperationException)
+            {
+                // Fallback when visual tree is not connected
+            }
+        }
+
+        return isTreeVisible ? BananaTreeLayoutWidth * _config.Scale * BaseVisualScale : 0.0;
+    }
+
     public void ApplyInitialPosition()
     {
         var workArea = SystemParameters.WorkArea;
-        double defaultWidth = 438 * _config.Scale * BaseVisualScale;
+        double defaultWidth = GetDefaultUnscaledWidth() * _config.Scale * BaseVisualScale;
         double defaultHeight = 240 * _config.Scale * BaseVisualScale;
 
         bool hasInvalidSavedPos = !double.IsFinite(_config.PositionX) ||
@@ -326,6 +353,12 @@ public partial class BongoWindow : Window, IClickThroughWindow
             StopEatingAnimation();
         }
 
+        bool hadPreviousSkin = _currentSkin != null;
+        bool wasTreeVisible = BananaTreeContainer.Visibility == Visibility.Visible;
+        double petLeftOffsetBefore = hadPreviousSkin ? GetPetLeftOffsetInWindow(wasTreeVisible) : 0.0;
+
+        _bananaTracker.ResetKeyState();
+
         _currentSkin = _skinManager.LoadSkin(skinKey);
         _config.CurrentSkinKey = _currentSkin.Info.Key;
 
@@ -337,6 +370,23 @@ public partial class BongoWindow : Window, IClickThroughWindow
         EffectImage.Visibility = Visibility.Collapsed;
 
         UpdateBananaTreeVisuals();
+
+        bool isTreeVisible = BananaTreeContainer.Visibility == Visibility.Visible;
+        if (hadPreviousSkin && wasTreeVisible != isTreeVisible && double.IsFinite(Left))
+        {
+            _isUpdatingBubbleLayout = true;
+            try
+            {
+                UpdateLayout();
+                double petLeftOffsetAfter = GetPetLeftOffsetInWindow(isTreeVisible);
+                Left += petLeftOffsetBefore - petLeftOffsetAfter;
+                ClampToScreen();
+            }
+            finally
+            {
+                _isUpdatingBubbleLayout = false;
+            }
+        }
 
         if (IsBubbleVisible && !HasCustomDialogueText)
         {
@@ -450,7 +500,7 @@ public partial class BongoWindow : Window, IClickThroughWindow
 
     internal void ProcessKeyDownOnUiThread(int vkCode)
     {
-        if (_bananaTracker.OnKeyDown(vkCode))
+        if (HasBananaTreeForCurrentSkin && _bananaTracker.OnKeyDown(vkCode))
         {
             _bananaTracker.SyncToConfig(_config);
             UpdateBananaTreeVisuals();
@@ -497,7 +547,10 @@ public partial class BongoWindow : Window, IClickThroughWindow
 
     internal void ProcessKeyUpOnUiThread(int vkCode)
     {
-        _bananaTracker.OnKeyUp(vkCode);
+        if (HasBananaTreeForCurrentSkin)
+        {
+            _bananaTracker.OnKeyUp(vkCode);
+        }
 
         if (_isEatingBanana)
         {
@@ -593,6 +646,12 @@ public partial class BongoWindow : Window, IClickThroughWindow
 
     internal void RefreshBananaTooltip()
     {
+        if (!HasBananaTreeForCurrentSkin)
+        {
+            BananaTreeContainer.ToolTip = null;
+            return;
+        }
+
         bool rolledOver = _bananaTracker.EnsureCurrentLocalDate();
         BananaTreeContainer.ToolTip = _bananaTracker.FormatTooltip(CanCurrentSkinEatBanana);
         if (rolledOver)
@@ -638,6 +697,20 @@ public partial class BongoWindow : Window, IClickThroughWindow
 
     private void UpdateBananaTreeVisuals()
     {
+        bool showTree = HasBananaTreeForCurrentSkin;
+        BananaTreeContainer.Visibility = showTree ? Visibility.Visible : Visibility.Collapsed;
+
+        if (!showTree)
+        {
+            BananaFruitImage.Source = null;
+            BananaFruitImage.Visibility = Visibility.Collapsed;
+            BananaTreeContainer.Cursor = System.Windows.Input.Cursors.Arrow;
+            BananaTreeContainer.ToolTip = null;
+            _bananaSwayTimer.Stop();
+            BananaSwayTransform.Angle = 0;
+            return;
+        }
+
         var stage = _bananaTracker.Stage;
         var fruit = _bananaTreeAssets.GetFruitForStage(stage);
         BananaFruitImage.Source = fruit;
@@ -779,7 +852,7 @@ public partial class BongoWindow : Window, IClickThroughWindow
         double vHeight = SystemParameters.VirtualScreenHeight;
         if (vWidth <= 0 || vHeight <= 0) return;
 
-        double windowWidth = ActualWidth > 0 ? ActualWidth : 438 * _config.Scale * BaseVisualScale;
+        double windowWidth = ActualWidth > 0 ? ActualWidth : GetDefaultUnscaledWidth() * _config.Scale * BaseVisualScale;
         double windowHeight = ActualHeight > 0 ? ActualHeight : 240 * _config.Scale * BaseVisualScale;
 
         double currentLeft = Left;

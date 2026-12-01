@@ -29,6 +29,7 @@ public class BongoBananaTracker
     private bool _cDown;
     private bool _vDown;
     private int _todayBananasEaten;
+    private int _todayCopyPasteCount;
 
     public int Threshold { get; private set; }
     public int CurrentProgress { get; private set; }
@@ -42,6 +43,15 @@ public class BongoBananaTracker
         {
             EnsureCurrentLocalDate();
             return _todayBananasEaten;
+        }
+    }
+
+    public int TodayCopyPasteCount
+    {
+        get
+        {
+            EnsureCurrentLocalDate();
+            return _todayCopyPasteCount;
         }
     }
 
@@ -69,7 +79,8 @@ public class BongoBananaTracker
         int totalBananasEaten = 0,
         int todayBananasEaten = 0,
         string? dailyBananasEatenDate = null,
-        Func<DateTimeOffset>? nowProvider = null)
+        Func<DateTimeOffset>? nowProvider = null,
+        int todayCopyPasteCount = 0)
     {
         _nowProvider = nowProvider ?? (static () => DateTimeOffset.Now);
         Threshold = Math.Max(1, threshold);
@@ -79,9 +90,9 @@ public class BongoBananaTracker
 
         string today = FormatLocalDate(_nowProvider());
         DailyBananasEatenDate = today;
-        _todayBananasEaten = string.Equals(dailyBananasEatenDate, today, StringComparison.Ordinal)
-            ? Math.Max(0, todayBananasEaten)
-            : 0;
+        bool isSameDay = string.Equals(dailyBananasEatenDate, today, StringComparison.Ordinal);
+        _todayBananasEaten = isSameDay ? Math.Max(0, todayBananasEaten) : 0;
+        _todayCopyPasteCount = isSameDay ? Math.Max(0, todayCopyPasteCount) : 0;
     }
 
     public static BongoBananaTracker FromConfig(BongoConfig config, Func<DateTimeOffset>? nowProvider = null)
@@ -94,7 +105,8 @@ public class BongoBananaTracker
             totalBananasEaten: config.TotalBananasEaten,
             todayBananasEaten: config.DailyBananasEatenCount,
             dailyBananasEatenDate: config.DailyBananasEatenDate,
-            nowProvider: nowProvider);
+            nowProvider: nowProvider,
+            todayCopyPasteCount: config.DailyCopyPasteCount);
     }
 
     public static string FormatLocalDate(DateTimeOffset localTime) =>
@@ -102,7 +114,7 @@ public class BongoBananaTracker
 
     /// <summary>
     /// Checks whether the user's local calendar date has changed since the last recorded date.
-    /// If it has rolled over, resets TodayBananasEaten to 0 and returns true.
+    /// If it has rolled over, resets TodayBananasEaten and TodayCopyPasteCount to 0 and returns true.
     /// </summary>
     public bool EnsureCurrentLocalDate() => EnsureCurrentLocalDate(_nowProvider());
 
@@ -113,6 +125,7 @@ public class BongoBananaTracker
         {
             DailyBananasEatenDate = today;
             _todayBananasEaten = 0;
+            _todayCopyPasteCount = 0;
             return true;
         }
 
@@ -194,7 +207,9 @@ public class BongoBananaTracker
 
     public void RecordCopyPaste()
     {
+        EnsureCurrentLocalDate();
         TotalCopyPasteCount++;
+        _todayCopyPasteCount++;
         if (CurrentProgress < Threshold)
         {
             CurrentProgress++;
@@ -249,10 +264,12 @@ public class BongoBananaTracker
         config.TotalBananasEaten = TotalBananasEaten;
         config.DailyBananasEatenDate = DailyBananasEatenDate;
         config.DailyBananasEatenCount = _todayBananasEaten;
+        config.DailyCopyPasteCount = _todayCopyPasteCount;
     }
 
     public string FormatTooltip(bool canEat)
     {
+        int todayCopyPaste = TodayCopyPasteCount;
         int todayEaten = TodayBananasEaten;
         string header = IsRipe
             ? (canEat
@@ -260,6 +277,6 @@ public class BongoBananaTracker
                 : "🍌 香蕉熟成了！（切換至猴子造型即可點擊享用）")
             : "🌴 香蕉樹";
 
-        return $"{header}\nCtrl+C / Ctrl+V：{CurrentProgress} / {Threshold}\n累計複製貼上：{TotalCopyPasteCount} 次\n今日吃掉：{todayEaten} 根｜累計吃掉：{TotalBananasEaten} 根";
+        return $"{header}\nCtrl+C / Ctrl+V：{CurrentProgress} / {Threshold}\n今日複製貼上：{todayCopyPaste} 次｜累計複製貼上：{TotalCopyPasteCount} 次\n今日吃掉：{todayEaten} 根｜累計吃掉：{TotalBananasEaten} 根";
     }
 }

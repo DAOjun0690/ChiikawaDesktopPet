@@ -123,7 +123,8 @@ public class BongoBananaTrackerTests
                 totalBananasEaten: 5,
                 todayBananasEaten: 2,
                 dailyBananasEatenDate: "2026-11-30",
-                nowProvider: () => fixedNow);
+                nowProvider: () => fixedNow,
+                todayCopyPasteCount: 17);
             tracker.SyncToConfig(settings.Bongo);
 
             SettingsManager.Save(settings, tempFile);
@@ -135,9 +136,11 @@ public class BongoBananaTrackerTests
             Assert.Equal(5, loaded.Bongo.TotalBananasEaten);
             Assert.Equal("2026-11-30", loaded.Bongo.DailyBananasEatenDate);
             Assert.Equal(2, loaded.Bongo.DailyBananasEatenCount);
+            Assert.Equal(17, loaded.Bongo.DailyCopyPasteCount);
 
             var restored = BongoBananaTracker.FromConfig(loaded.Bongo, () => fixedNow);
             Assert.Equal(2, restored.TodayBananasEaten);
+            Assert.Equal(17, restored.TodayCopyPasteCount);
 
             // Legacy JSON without banana properties falls back to defaults cleanly
             File.WriteAllText(tempFile, """{"Bongo":{"IsEnabled":true,"CurrentSkinKey":"chesthair_monkey"}}""");
@@ -148,6 +151,7 @@ public class BongoBananaTrackerTests
             Assert.Equal(0, legacy.Bongo.TotalBananasEaten);
             Assert.Null(legacy.Bongo.DailyBananasEatenDate);
             Assert.Equal(0, legacy.Bongo.DailyBananasEatenCount);
+            Assert.Equal(0, legacy.Bongo.DailyCopyPasteCount);
         }
         finally
         {
@@ -173,11 +177,13 @@ public class BongoBananaTrackerTests
         // Partial progress before midnight
         tracker.RecordCopyPaste();
         Assert.Equal(1, tracker.CurrentProgress);
+        Assert.Equal(3, tracker.TodayCopyPasteCount);
         Assert.Equal(3, tracker.TotalCopyPasteCount);
 
         // Advance 1 second -> local date rolls over to 2026-12-01 (even though UTC is still 2026-11-30 16:00:00)
         currentNow = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.FromHours(8));
         Assert.Equal(0, tracker.TodayBananasEaten);
+        Assert.Equal(0, tracker.TodayCopyPasteCount);
         Assert.Equal("2026-12-01", tracker.DailyBananasEatenDate);
         Assert.Equal(1, tracker.CurrentProgress);
         Assert.Equal(3, tracker.TotalCopyPasteCount);
@@ -185,6 +191,8 @@ public class BongoBananaTrackerTests
 
         // Harvesting on the new day increments today to 1 and total to 2
         tracker.RecordCopyPaste();
+        Assert.Equal(1, tracker.TodayCopyPasteCount);
+        Assert.Equal(4, tracker.TotalCopyPasteCount);
         Assert.True(tracker.TryHarvest());
         Assert.Equal(1, tracker.TodayBananasEaten);
         Assert.Equal(2, tracker.TotalBananasEaten);
@@ -201,11 +209,12 @@ public class BongoBananaTrackerTests
             totalBananasEaten: 8,
             todayBananasEaten: 3,
             dailyBananasEatenDate: "2026-11-30",
-            nowProvider: () => fixedNow);
+            nowProvider: () => fixedNow,
+            todayCopyPasteCount: 4);
 
         string unripeTip = tracker.FormatTooltip(canEat: true);
         Assert.Equal(
-            "🌴 香蕉樹\nCtrl+C / Ctrl+V：1 / 2\n累計複製貼上：5 次\n今日吃掉：3 根｜累計吃掉：8 根",
+            "🌴 香蕉樹\nCtrl+C / Ctrl+V：1 / 2\n今日複製貼上：4 次｜累計複製貼上：5 次\n今日吃掉：3 根｜累計吃掉：8 根",
             unripeTip);
 
         tracker.RecordCopyPaste();
