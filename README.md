@@ -152,16 +152,19 @@ dotnet test src/ChiikawaDesktopPet.sln
 
 ### 發布專案 (Publish)
 
-#### 1. 輕量單檔發布（需本機已安裝 .NET 10 Desktop Runtime，檔案體積僅約 2 MB，圖檔體積約 110 MB）
-```powershell
-dotnet publish src/ChiikawaDesktopPet.Wpf/ChiikawaDesktopPet.Wpf.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o publish
-```
-發布後直接將 `publish/` 資料夾打包分享即可（產出 `ChiikawaDesktopPet.exe`）。
+可直接執行根目錄內的兩個發布腳本（會自動清理舊輸出並產出乾淨的發布資料夾）：
 
-#### 2. 自包含獨立發布（無需安裝 .NET Runtime，總體積約 ~180 MB）
+#### 1. 輕量單檔發布（無內含 .NET Runtime，需本機已安裝 .NET 10 Desktop Runtime）
 ```powershell
-dotnet publish src/ChiikawaDesktopPet.Wpf/ChiikawaDesktopPet.Wpf.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish-standalone
+.\Publish-FrameworkDependent.ps1
 ```
+輸出資料夾：`publish/`（亦可透過 `-OutputDir <路徑>` 自訂輸出目錄）。
+
+#### 2. 自包含獨立發布（內含 .NET Runtime，免安裝 .NET 即可執行）
+```powershell
+.\Publish-SelfContained.ps1
+```
+輸出資料夾：`publish-standalone/`（亦可透過 `-OutputDir <路徑>` 自訂輸出目錄）。
 
 > [!TIP]
 > **可攜式 / 免安裝 SDK 開發者提示**：
