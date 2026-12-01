@@ -187,6 +187,35 @@ public partial class App : Application
                 ["waddle"] = "左右搖曳晃動 (果凍擺動)",
                 ["walkleft"] = "向左走 (果凍漫步)",
                 ["walkright"] = "向右走 (果凍漫步)"
+            }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase),
+            ["psyduck"] = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["stare"] = "湊近呆呆凝視 (雙眼放空)",
+                ["thumbsup"] = "眨眼比讚 (閃亮登場)",
+                ["nod"] = "閉眼乖巧點頭 (了解了解)",
+                ["smirk"] = "眼神發亮偷瞄 (自信眨眼)",
+                ["wave"] = "搖擺揮手打招呼 (嗨嗨搖晃)",
+                ["bow"] = "鞠躬道歉 (低頭致意)",
+                ["party"] = "拉炮慶祝歡呼 (派對撒花)",
+                ["laugh"] = "仰天大笑 (開心拍腿)",
+                ["soulout"] = "靈魂出竅 (微笑內心崩潰)",
+                ["frizzy"] = "炸毛觸電 (呆毛炸開)",
+                ["gloom"] = "陰鬱縮角落 (畫圈圈發抖)",
+                ["sweat"] = "緊張冒冷汗 (手足無措)",
+                ["peek"] = "圓窗探頭偷看 (大眼逼近)",
+                ["cry"] = "趴地哭成淚海 (崩潰大哭)",
+                ["sing"] = "哼歌開心跳舞 (音符飄揚)",
+                ["headache"] = "抱頭頭痛煩惱 (腦筋轉不停)",
+                ["shy"] = "搓手手害羞 (緊張不安)",
+                ["shiver"] = "雙手摀嘴發抖 (驚嚇僵住)",
+                ["tumble"] = "往後翻滾跌倒 (四腳朝天)",
+                ["swim"] = "泡水沉浮冒泡 (只露呆毛)",
+                ["heart"] = "高舉大愛心 (滿滿愛意)",
+                ["cheer"] = "張嘴揮手歡呼 (大喊萬歲)",
+                ["psychic"] = "念力覺醒爆發 (藍光爆氣)",
+                ["slowpoke"] = "與呆呆獸對望 (雙呆發愣)",
+                ["walkleft"] = "向左走 (呆萌搖擺)",
+                ["walkright"] = "向右走 (呆萌搖擺)"
             }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase)
         }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 

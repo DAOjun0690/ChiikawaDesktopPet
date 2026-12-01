@@ -342,6 +342,36 @@
       "pokeball": { "fps": 11 }
     }
   },
+  "psyduck": {
+    "animations": {
+      "walkleft": { "fps": 10 },
+      "walkright": { "fps": 10 },
+      "stare": { "fps": 4 },
+      "thumbsup": { "fps": 10 },
+      "nod": { "fps": 5 },
+      "smirk": { "fps": 7 },
+      "wave": { "fps": 10 },
+      "bow": { "fps": 10 },
+      "party": { "fps": 11 },
+      "laugh": { "fps": 8 },
+      "soulout": { "fps": 8 },
+      "frizzy": { "fps": 7 },
+      "gloom": { "fps": 11 },
+      "sweat": { "fps": 11 },
+      "peek": { "fps": 7 },
+      "cry": { "fps": 10 },
+      "sing": { "fps": 11 },
+      "headache": { "fps": 9 },
+      "shy": { "fps": 8 },
+      "shiver": { "fps": 10 },
+      "tumble": { "fps": 8 },
+      "swim": { "fps": 8 },
+      "heart": { "fps": 5 },
+      "cheer": { "fps": 7 },
+      "psychic": { "fps": 8 },
+      "slowpoke": { "fps": 7 }
+    }
+  },
   "coanimations": {
     "animations": {
       "chiikawa_momonga": { "fps": 15 }

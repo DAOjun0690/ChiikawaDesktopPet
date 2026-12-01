@@ -29,6 +29,7 @@ public class TrayMenuTests
     [InlineData("nailong", "奶龍 (Nai Long)")]
     [InlineData("chesthair_dog", "LV.76 野生喵喵怪(屬性:狗狗)")]
     [InlineData("ditto", "精靈寶可夢 百變怪 (Ditto)")]
+    [InlineData("psyduck", "精靈寶可夢 可達鴨 (Psyduck)")]
     public void GetCharacterDisplayName_KnownCharacter_ReturnsExpectedDisplayName(string key, string expectedDisplayName)
     {
         string displayName = App.GetCharacterDisplayName(key);
@@ -181,6 +182,39 @@ public class TrayMenuTests
     public void GetAnimationDisplayName_Ditto_ReturnsTraditionalChineseDisplayName(string animKey, string expectedDisplayName)
     {
         string displayName = App.GetAnimationDisplayName(animKey, "ditto");
+        Assert.Equal(expectedDisplayName, displayName);
+    }
+
+    [Theory]
+    [InlineData("stare", "湊近呆呆凝視 (雙眼放空)")]
+    [InlineData("thumbsup", "眨眼比讚 (閃亮登場)")]
+    [InlineData("nod", "閉眼乖巧點頭 (了解了解)")]
+    [InlineData("smirk", "眼神發亮偷瞄 (自信眨眼)")]
+    [InlineData("wave", "搖擺揮手打招呼 (嗨嗨搖晃)")]
+    [InlineData("bow", "鞠躬道歉 (低頭致意)")]
+    [InlineData("party", "拉炮慶祝歡呼 (派對撒花)")]
+    [InlineData("laugh", "仰天大笑 (開心拍腿)")]
+    [InlineData("soulout", "靈魂出竅 (微笑內心崩潰)")]
+    [InlineData("frizzy", "炸毛觸電 (呆毛炸開)")]
+    [InlineData("gloom", "陰鬱縮角落 (畫圈圈發抖)")]
+    [InlineData("sweat", "緊張冒冷汗 (手足無措)")]
+    [InlineData("peek", "圓窗探頭偷看 (大眼逼近)")]
+    [InlineData("cry", "趴地哭成淚海 (崩潰大哭)")]
+    [InlineData("sing", "哼歌開心跳舞 (音符飄揚)")]
+    [InlineData("headache", "抱頭頭痛煩惱 (腦筋轉不停)")]
+    [InlineData("shy", "搓手手害羞 (緊張不安)")]
+    [InlineData("shiver", "雙手摀嘴發抖 (驚嚇僵住)")]
+    [InlineData("tumble", "往後翻滾跌倒 (四腳朝天)")]
+    [InlineData("swim", "泡水沉浮冒泡 (只露呆毛)")]
+    [InlineData("heart", "高舉大愛心 (滿滿愛意)")]
+    [InlineData("cheer", "張嘴揮手歡呼 (大喊萬歲)")]
+    [InlineData("psychic", "念力覺醒爆發 (藍光爆氣)")]
+    [InlineData("slowpoke", "與呆呆獸對望 (雙呆發愣)")]
+    [InlineData("walkleft", "向左走 (呆萌搖擺)")]
+    [InlineData("walkright", "向右走 (呆萌搖擺)")]
+    public void GetAnimationDisplayName_Psyduck_ReturnsTraditionalChineseDisplayName(string animKey, string expectedDisplayName)
+    {
+        string displayName = App.GetAnimationDisplayName(animKey, "psyduck");
         Assert.Equal(expectedDisplayName, displayName);
     }
 
