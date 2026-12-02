@@ -101,6 +101,7 @@
             <!-- Left side Banana Tree (grows with Ctrl+C / Ctrl+V) -->
             <Grid x:Name="BananaTreeContainer"
                   Grid.Column="0"
+                  Panel.ZIndex="1"
                   Width="128"
                   Height="240"
                   VerticalAlignment="Bottom"

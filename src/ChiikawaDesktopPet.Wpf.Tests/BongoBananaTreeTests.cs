@@ -475,6 +475,72 @@ public class BongoBananaTreeTests
         Assert.Null(failure);
     }
 
+    [Fact]
+    public void BongoWindow_BananaToolTip_IsReusableTopPlacedClickThrough_AndGuardsWindowAnchor()
+    {
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var config = new BongoConfig
+                {
+                    IsEnabled = true,
+                    CurrentSkinKey = "chesthair_monkey",
+                    BananaThreshold = 2
+                };
+                var skinManager = new BongoSkinManager();
+                using var keyboardHook = new GlobalKeyboardHook();
+                using var mouseHook = new GlobalMouseHook();
+                var window = new BongoWindow(config, skinManager, keyboardHook, mouseHook);
+                window.ApplySkin("chesthair_monkey");
+
+                // BananaTreeContainer must sit above BongoPetLayers in Z-order so right-edge clicks are not stolen
+                Assert.True(
+                    System.Windows.Controls.Panel.GetZIndex(window.BananaTreeContainer) >
+                    System.Windows.Controls.Panel.GetZIndex(window.BongoPetLayers));
+
+                // ToolTip must be a reusable Top-placed, non-hit-testable ToolTip instance
+                var tooltip = Assert.IsType<System.Windows.Controls.ToolTip>(window.BananaTreeContainer.ToolTip);
+                Assert.Equal(System.Windows.Controls.Primitives.PlacementMode.Top, tooltip.Placement);
+                Assert.Same(window.BananaTreeContainer, tooltip.PlacementTarget);
+                Assert.False(tooltip.IsHitTestVisible);
+
+                // RefreshBananaTooltip must reuse the same ToolTip instance rather than replacing it
+                window.RefreshBananaTooltip();
+                Assert.Same(tooltip, window.BananaTreeContainer.ToolTip);
+
+                // Position anchor guard: simulate ToolTip opening and an unexpected OS/DPI upward shift
+                window.Show();
+                window.Left = 400;
+                window.Top = 300;
+                double expectedLeft = window.Left;
+                double expectedTop = window.Top;
+
+                var openingMethod = typeof(BongoWindow).GetMethod("OnBananaTreeToolTipOpening",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                Assert.NotNull(openingMethod);
+                openingMethod.Invoke(window, new object?[] { window.BananaTreeContainer, null });
+
+                tooltip.IsOpen = true;
+                window.Top = expectedTop - 40;
+                Assert.Equal(expectedTop, window.Top, precision: 1);
+                Assert.Equal(expectedLeft, window.Left, precision: 1);
+
+                tooltip.IsOpen = false;
+                window.Close();
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        Assert.Null(failure);
+    }
+
     private static void RenderVisualToPng(FrameworkElement element, string filePath)
     {
         element.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));

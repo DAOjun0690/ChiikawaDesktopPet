@@ -34,7 +34,12 @@ public partial class BongoWindow : Window, IClickThroughWindow
     private readonly DispatcherTimer _eatAnimationTimer;
     private readonly DispatcherTimer _bananaSwayTimer;
     private readonly DispatcherTimer _statsSaveDebounceTimer;
+    private readonly ToolTip _bananaToolTip;
     private bool _isUpdatingBubbleLayout;
+    private bool _isDragging;
+    private bool _isRestoringTooltipAnchor;
+    private double _tooltipAnchorLeft = double.NaN;
+    private double _tooltipAnchorTop = double.NaN;
     private double _lastBubbleHeight;
 
     private const int EatAnimationLoops = 2;
@@ -203,6 +208,16 @@ public partial class BongoWindow : Window, IClickThroughWindow
             _bananaTracker.SyncToConfig(_config);
             BananaStatsChanged?.Invoke();
         };
+
+        _bananaToolTip = new ToolTip
+        {
+            Placement = System.Windows.Controls.Primitives.PlacementMode.Top,
+            PlacementTarget = BananaTreeContainer,
+            VerticalOffset = -8,
+            IsHitTestVisible = false
+        };
+        _bananaToolTip.Opened += OnBananaToolTipOpened;
+        _bananaToolTip.Closed += OnBananaToolTipClosed;
 
         UpdateBananaTreeVisuals();
 
@@ -653,19 +668,78 @@ public partial class BongoWindow : Window, IClickThroughWindow
 
     private void OnBananaTreeToolTipOpening(object sender, ToolTipEventArgs e)
     {
+        if (double.IsFinite(Left) && double.IsFinite(Top))
+        {
+            _tooltipAnchorLeft = Left;
+            _tooltipAnchorTop = Top;
+        }
         RefreshBananaTooltip();
+    }
+
+    private void OnBananaToolTipOpened(object sender, RoutedEventArgs e)
+    {
+        if (PresentationSource.FromVisual(_bananaToolTip) is HwndSource source && source.Handle != IntPtr.Zero)
+        {
+            NativeMethods.SetWindowClickThrough(source.Handle, true);
+        }
+        RestoreTooltipAnchorIfDrifted();
+    }
+
+    private void OnBananaToolTipClosed(object sender, RoutedEventArgs e)
+    {
+        RestoreTooltipAnchorIfDrifted();
+        _tooltipAnchorLeft = double.NaN;
+        _tooltipAnchorTop = double.NaN;
+    }
+
+    private void RestoreTooltipAnchorIfDrifted()
+    {
+        if (_isDragging || _isUpdatingBubbleLayout || _isRestoringTooltipAnchor) return;
+        if (!double.IsFinite(_tooltipAnchorLeft) || !double.IsFinite(_tooltipAnchorTop)) return;
+        if (!double.IsFinite(Left) || !double.IsFinite(Top)) return;
+
+        if (Math.Abs(Left - _tooltipAnchorLeft) > 0.5 || Math.Abs(Top - _tooltipAnchorTop) > 0.5)
+        {
+            _isRestoringTooltipAnchor = true;
+            try
+            {
+                Left = _tooltipAnchorLeft;
+                Top = _tooltipAnchorTop;
+            }
+            finally
+            {
+                _isRestoringTooltipAnchor = false;
+            }
+        }
+    }
+
+    private void SetBananaTooltipText(string? text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            _bananaToolTip.IsOpen = false;
+            _bananaToolTip.Content = null;
+            BananaTreeContainer.ToolTip = null;
+            return;
+        }
+
+        _bananaToolTip.Content = text;
+        if (!ReferenceEquals(BananaTreeContainer.ToolTip, _bananaToolTip))
+        {
+            BananaTreeContainer.ToolTip = _bananaToolTip;
+        }
     }
 
     internal void RefreshBananaTooltip()
     {
         if (!HasBananaTreeForCurrentSkin)
         {
-            BananaTreeContainer.ToolTip = null;
+            SetBananaTooltipText(null);
             return;
         }
 
         bool rolledOver = _bananaTracker.EnsureCurrentLocalDate();
-        BananaTreeContainer.ToolTip = _bananaTracker.FormatTooltip(CanCurrentSkinEatBanana, _currentSkin?.Info.Key);
+        SetBananaTooltipText(_bananaTracker.FormatTooltip(CanCurrentSkinEatBanana, _currentSkin?.Info.Key));
         if (rolledOver)
         {
             _bananaTracker.SyncToConfig(_config);
@@ -679,6 +753,7 @@ public partial class BongoWindow : Window, IClickThroughWindow
 
         if (_bananaTracker.IsRipe && CanCurrentSkinEatBanana && !_isEatingBanana)
         {
+            _bananaToolTip.IsOpen = false;
             e.Handled = true;
             TryEatRipeBanana();
         }
@@ -717,7 +792,7 @@ public partial class BongoWindow : Window, IClickThroughWindow
             BananaFruitImage.Source = null;
             BananaFruitImage.Visibility = Visibility.Collapsed;
             BananaTreeContainer.Cursor = System.Windows.Input.Cursors.Arrow;
-            BananaTreeContainer.ToolTip = null;
+            SetBananaTooltipText(null);
             _bananaSwayTimer.Stop();
             BananaSwayTransform.Angle = 0;
             BananaBobTransform.Y = 0;
@@ -734,7 +809,7 @@ public partial class BongoWindow : Window, IClickThroughWindow
 
         bool canEatNow = _bananaTracker.IsRipe && CanCurrentSkinEatBanana && !_isEatingBanana;
         BananaTreeContainer.Cursor = canEatNow ? System.Windows.Input.Cursors.Hand : System.Windows.Input.Cursors.Arrow;
-        BananaTreeContainer.ToolTip = _bananaTracker.FormatTooltip(CanCurrentSkinEatBanana, _currentSkin?.Info.Key);
+        SetBananaTooltipText(_bananaTracker.FormatTooltip(CanCurrentSkinEatBanana, _currentSkin?.Info.Key));
 
         if (_bananaTracker.IsRipe && !_isBossKeyHidden && !_isSystemSuspended && _config.IsEnabled)
         {
@@ -825,6 +900,8 @@ public partial class BongoWindow : Window, IClickThroughWindow
     {
         if (e.ButtonState != MouseButtonState.Pressed) return;
 
+        _bananaToolTip.IsOpen = false;
+
         if (_config.IsLocked)
         {
             ShowSpeechBubble(3500);
@@ -833,6 +910,7 @@ public partial class BongoWindow : Window, IClickThroughWindow
 
         double startLeft = Left;
         double startTop = Top;
+        _isDragging = true;
         try
         {
             DragMove();
@@ -840,6 +918,10 @@ public partial class BongoWindow : Window, IClickThroughWindow
         catch (InvalidOperationException)
         {
             // Ignore if mouse button was released before DragMove started
+        }
+        finally
+        {
+            _isDragging = false;
         }
 
         double dx = double.IsFinite(Left) && double.IsFinite(startLeft) ? Math.Abs(Left - startLeft) : 0;
@@ -852,7 +934,13 @@ public partial class BongoWindow : Window, IClickThroughWindow
 
     private void OnLocationChanged(object? sender, EventArgs e)
     {
-        if (_isUpdatingBubbleLayout) return;
+        if (_isUpdatingBubbleLayout || _isRestoringTooltipAnchor) return;
+
+        if (!_isDragging && _bananaToolTip.IsOpen && double.IsFinite(_tooltipAnchorLeft) && double.IsFinite(_tooltipAnchorTop))
+        {
+            RestoreTooltipAnchorIfDrifted();
+            return;
+        }
 
         ClampToScreen();
         if (double.IsFinite(Left) && double.IsFinite(Top))
@@ -925,6 +1013,9 @@ public partial class BongoWindow : Window, IClickThroughWindow
 
     public void ResetPosition()
     {
+        _bananaToolTip.IsOpen = false;
+        _tooltipAnchorLeft = double.NaN;
+        _tooltipAnchorTop = double.NaN;
         _config.PositionX = -1;
         _config.PositionY = -1;
         ApplyInitialPosition();
@@ -932,6 +1023,9 @@ public partial class BongoWindow : Window, IClickThroughWindow
 
     private void ResetInteractionState()
     {
+        _bananaToolTip.IsOpen = false;
+        _tooltipAnchorLeft = double.NaN;
+        _tooltipAnchorTop = double.NaN;
         _speedPollTimer.Stop();
         _mouseMotionTimer.Stop();
         _rightPawResetTimer.Stop();
@@ -1393,12 +1487,38 @@ public partial class BongoWindow : Window, IClickThroughWindow
         return 240 * _config.Scale * BaseVisualScale;
     }
 
+    private Rect GetCurrentMonitorWorkAreaDip(double leftDip, double topDip)
+    {
+        if (double.IsFinite(leftDip) && double.IsFinite(topDip))
+        {
+            double dipScale = CharacterWindow.GetDipScale();
+            if (dipScale > 0)
+            {
+                var physicalPt = new System.Drawing.Point(
+                    (int)Math.Round(leftDip / dipScale),
+                    (int)Math.Round(topDip / dipScale));
+                var screen = System.Windows.Forms.Screen.FromPoint(physicalPt);
+                if (screen != null)
+                {
+                    var wa = screen.WorkingArea;
+                    return new Rect(
+                        wa.Left * dipScale,
+                        wa.Top * dipScale,
+                        wa.Width * dipScale,
+                        wa.Height * dipScale);
+                }
+            }
+        }
+
+        return SystemParameters.WorkArea;
+    }
+
     public CharacterWindow.SpeechBubblePlacement UpdateBubblePlacement(double bubbleH, double petTopDip, double petHeightDip)
     {
         var placement = CharacterWindow.SpeechBubblePlacement.Top;
         if (BubbleContainer.Visibility == Visibility.Visible && bubbleH > 0 && double.IsFinite(petTopDip))
         {
-            var workArea = SystemParameters.WorkArea;
+            var workArea = GetCurrentMonitorWorkAreaDip(Left, petTopDip);
             double spaceAbove = petTopDip - workArea.Top;
             double spaceBelow = workArea.Bottom - (petTopDip + petHeightDip);
 
