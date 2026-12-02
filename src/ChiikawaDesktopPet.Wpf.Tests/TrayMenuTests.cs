@@ -31,6 +31,7 @@ public class TrayMenuTests
     [InlineData("ditto", "精靈寶可夢 百變怪 (Ditto)")]
     [InlineData("psyduck", "精靈寶可夢 可達鴨 (Psyduck)")]
     [InlineData("cinnamoroll", "大耳狗喜拿 (Cinnamoroll)")]
+    [InlineData("brachio", "怪怪綠色恐龍 (JOGUMAN 布拉基歐)")]
     public void GetCharacterDisplayName_KnownCharacter_ReturnsExpectedDisplayName(string key, string expectedDisplayName)
     {
         string displayName = App.GetCharacterDisplayName(key);
@@ -249,6 +250,39 @@ public class TrayMenuTests
     public void GetAnimationDisplayName_Cinnamoroll_ReturnsTraditionalChineseDisplayName(string animKey, string expectedDisplayName)
     {
         string displayName = App.GetAnimationDisplayName(animKey, "cinnamoroll");
+        Assert.Equal(expectedDisplayName, displayName);
+    }
+
+    [Theory]
+    [InlineData("bouquet", "手捧黃花束 (溫柔送花微笑)")]
+    [InlineData("heartpull", "胸口掏出愛心 (真心獻給你)")]
+    [InlineData("texting", "滑手機傳愛心 (瘋狂發送愛意)")]
+    [InlineData("balloon", "愛心氣球漂浮 (趴著被帶飛)")]
+    [InlineData("punch", "一拳打穿大愛心 (直球暴擊)")]
+    [InlineData("bubble", "吹出愛心氣球 (嘟嘴慢慢吹大)")]
+    [InlineData("letter", "打開愛心卡片 (驚喜拆情書)")]
+    [InlineData("loveframe", "愛心相框對望 (甜蜜貼貼)")]
+    [InlineData("hugheart", "雙手緊抱大愛心 (滿滿愛意)")]
+    [InlineData("lovehug", "張開雙手討抱抱 (周圍冒愛心)")]
+    [InlineData("duo_run", "雙恐龍歡樂跳躍 (並肩向前跑)")]
+    [InlineData("diplo_nod", "迪布羅微微點頭 (溫柔注視)")]
+    [InlineData("sorry", "舉牌道歉 sorry (誠懇舉起牌子)")]
+    [InlineData("basket", "裝滿一籃愛心 (迪布羅獻心)")]
+    [InlineData("sitheart", "坐地接住愛心 (悄悄收進懷裡)")]
+    [InlineData("cheers", "舉杯暢飲乾杯 (一起喝一杯)")]
+    [InlineData("longhug", "伸長雙手大擁抱 (超長手臂環抱)")]
+    [InlineData("diplo_calm", "迪布羅抱胸淡定 (閉眼沉思)")]
+    [InlineData("hairflip", "飄逸秀髮回眸 (微風輕拂甩髮)")]
+    [InlineData("goodnight", "蓋棉被互道晚安 (Good Night)")]
+    [InlineData("grassdance", "草地牽手轉圈 (開心共舞)")]
+    [InlineData("shockduo", "雙恐龍呆滯石化 (震驚淋雨)")]
+    [InlineData("diplo_gasp", "迪布羅一臉驚訝 (嚇了一跳！)")]
+    [InlineData("shock", "震驚呆住！！ (雙驚嘆號發愣)")]
+    [InlineData("walkleft", "向左跳躍走 (呆萌小步跑)")]
+    [InlineData("walkright", "向右跳躍走 (呆萌小步跑)")]
+    public void GetAnimationDisplayName_Brachio_ReturnsTraditionalChineseDisplayName(string animKey, string expectedDisplayName)
+    {
+        string displayName = App.GetAnimationDisplayName(animKey, "brachio");
         Assert.Equal(expectedDisplayName, displayName);
     }
 

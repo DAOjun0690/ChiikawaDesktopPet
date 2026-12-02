@@ -31,7 +31,8 @@ public static class CharacterQuotes
         ["chesthair_dog"] = "汪！汪汪！快點誇獎我！（熱情搖尾巴繞圈圈）",
         ["ditto"] = "……（軟Q黏人中，呆呆地盯著你看）(•‿•)",
         ["psyduck"] = "呱…？（抱著頭呆呆地望向遠方，腦筋轉個不停）",
-        ["cinnamoroll"] = "キミのそばにいるよ。（我會在你身邊喔。）"
+        ["cinnamoroll"] = "キミのそばにいるよ。（我會在你身邊喔。）",
+        ["brachio"] = "「我們是微小的存在，但這並不代表我們不重要。」（We are tiny, that doesn't mean we aren't important.）"
     }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
     public static string GetDefaultQuote(string characterName) =>

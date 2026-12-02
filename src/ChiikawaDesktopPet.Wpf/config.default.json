@@ -402,6 +402,36 @@
       "prince": { "fps": 8 }
     }
   },
+  "brachio": {
+    "animations": {
+      "walkleft": { "fps": 10 },
+      "walkright": { "fps": 10 },
+      "bouquet": { "fps": 7 },
+      "heartpull": { "fps": 10 },
+      "texting": { "fps": 12 },
+      "balloon": { "fps": 7 },
+      "punch": { "fps": 6 },
+      "bubble": { "fps": 8 },
+      "letter": { "fps": 5 },
+      "loveframe": { "fps": 8 },
+      "hugheart": { "fps": 6 },
+      "lovehug": { "fps": 13 },
+      "duo_run": { "fps": 10 },
+      "diplo_nod": { "fps": 12 },
+      "sorry": { "fps": 6 },
+      "basket": { "fps": 8 },
+      "sitheart": { "fps": 8 },
+      "cheers": { "fps": 7 },
+      "longhug": { "fps": 10 },
+      "diplo_calm": { "fps": 9 },
+      "hairflip": { "fps": 13 },
+      "goodnight": { "fps": 8 },
+      "grassdance": { "fps": 7 },
+      "shockduo": { "fps": 7 },
+      "diplo_gasp": { "fps": 8 },
+      "shock": { "fps": 10 }
+    }
+  },
   "coanimations": {
     "animations": {
       "chiikawa_momonga": { "fps": 15 }

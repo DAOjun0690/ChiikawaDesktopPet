@@ -245,6 +245,35 @@ public partial class App : Application
                 ["prince"] = "小王子揮手 (皇冠閃亮亮)",
                 ["walkleft"] = "向左飛 (拍耳飄浮)",
                 ["walkright"] = "向右飛 (拍耳飄浮)"
+            }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase),
+            ["brachio"] = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["bouquet"] = "手捧黃花束 (溫柔送花微笑)",
+                ["heartpull"] = "胸口掏出愛心 (真心獻給你)",
+                ["texting"] = "滑手機傳愛心 (瘋狂發送愛意)",
+                ["balloon"] = "愛心氣球漂浮 (趴著被帶飛)",
+                ["punch"] = "一拳打穿大愛心 (直球暴擊)",
+                ["bubble"] = "吹出愛心氣球 (嘟嘴慢慢吹大)",
+                ["letter"] = "打開愛心卡片 (驚喜拆情書)",
+                ["loveframe"] = "愛心相框對望 (甜蜜貼貼)",
+                ["hugheart"] = "雙手緊抱大愛心 (滿滿愛意)",
+                ["lovehug"] = "張開雙手討抱抱 (周圍冒愛心)",
+                ["duo_run"] = "雙恐龍歡樂跳躍 (並肩向前跑)",
+                ["diplo_nod"] = "迪布羅微微點頭 (溫柔注視)",
+                ["sorry"] = "舉牌道歉 sorry (誠懇舉起牌子)",
+                ["basket"] = "裝滿一籃愛心 (迪布羅獻心)",
+                ["sitheart"] = "坐地接住愛心 (悄悄收進懷裡)",
+                ["cheers"] = "舉杯暢飲乾杯 (一起喝一杯)",
+                ["longhug"] = "伸長雙手大擁抱 (超長手臂環抱)",
+                ["diplo_calm"] = "迪布羅抱胸淡定 (閉眼沉思)",
+                ["hairflip"] = "飄逸秀髮回眸 (微風輕拂甩髮)",
+                ["goodnight"] = "蓋棉被互道晚安 (Good Night)",
+                ["grassdance"] = "草地牽手轉圈 (開心共舞)",
+                ["shockduo"] = "雙恐龍呆滯石化 (震驚淋雨)",
+                ["diplo_gasp"] = "迪布羅一臉驚訝 (嚇了一跳！)",
+                ["shock"] = "震驚呆住！！ (雙驚嘆號發愣)",
+                ["walkleft"] = "向左跳躍走 (呆萌小步跑)",
+                ["walkright"] = "向右跳躍走 (呆萌小步跑)"
             }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase)
         }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
