@@ -26,6 +26,7 @@ public partial class CharacterWindow : Window, IClickThroughWindow
     private int _currentSpriteWidth;
     private int _currentSpriteHeight;
     private bool _isFalling = true;
+    private bool _pendingSavePositionAfterFall;
     private bool _isUpdatingLayout;
     private readonly Dictionary<string, List<BitmapSource>> _frames = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, BitmapSource> _sprites = new(StringComparer.OrdinalIgnoreCase);
@@ -227,20 +228,55 @@ public partial class CharacterWindow : Window, IClickThroughWindow
         return IntPtr.Zero;
     }
 
-    public void Spawn(double? initialX = null)
+    public void Spawn(double? initialX = null, CharacterProfileItem? restoreProfile = null)
     {
         LoadStaticSprites();
         DiscoverOtherAnimations();
         ApplyOpacity();
 
+        UpdateBubbleContent();
+        SetSprite(RandomFrom(_sprites, "spawn"));
+
+        if (restoreProfile != null)
+        {
+            var monitors = GetAllMonitorWorkAreasInDips();
+            double previewWidth = (double.IsFinite(Width) && Width > 0) ? Width : _currentSpriteWidth;
+            double previewHeight = (double.IsFinite(Height) && Height > 0) ? Height : _currentSpriteHeight;
+
+            if (PetPositionResolver.TryResolveRestorePosition(restoreProfile, previewWidth, previewHeight, monitors, out var initialResolved))
+            {
+                _isFalling = false;
+                Left = initialResolved.Left;
+                Top = initialResolved.Top;
+
+                ApplyProfile(restoreProfile);
+
+                double finalWidth = (double.IsFinite(Width) && Width > 0) ? Width : _currentSpriteWidth;
+                double finalHeight = (double.IsFinite(Height) && Height > 0) ? Height : _currentSpriteHeight;
+                if (PetPositionResolver.TryResolveRestorePosition(restoreProfile, finalWidth, finalHeight, monitors, out var finalResolved))
+                {
+                    Left = finalResolved.Left;
+                    Top = finalResolved.Top;
+                }
+
+                Show();
+                ClampToScreen();
+                EnterIdleState();
+                return;
+            }
+        }
+
         double startX = initialX ?? (SystemParameters.PrimaryScreenWidth / 2);
         Left = startX;
         Top = 0;
-        UpdateBubbleContent();
-        SetSprite(RandomFrom(_sprites, "spawn"));
         Show();
 
         FallTo();
+
+        if (restoreProfile != null)
+        {
+            ApplyProfile(restoreProfile);
+        }
     }
 
     public double ScaleRatio { get; private set; } = 1.0;
@@ -949,6 +985,7 @@ public partial class CharacterWindow : Window, IClickThroughWindow
 
     public CharacterProfileItem ToProfileItem()
     {
+        var (posX, monitorDeviceName, monitorRelativeX) = CapturePositionForProfile();
         return new CharacterProfileItem
         {
             CharacterName = CharacterName,
@@ -965,8 +1002,90 @@ public partial class CharacterWindow : Window, IClickThroughWindow
             WalkEnabled = _walkEnabled,
             Opacity = PetOpacity,
             SyncBubbleOpacity = SyncBubbleOpacity,
-            ClickThrough = _clickThrough
+            ClickThrough = _clickThrough,
+            PositionX = posX,
+            MonitorDeviceName = monitorDeviceName,
+            MonitorRelativeX = monitorRelativeX
         };
+    }
+
+    internal static List<MonitorWorkArea> GetAllMonitorWorkAreasInDips()
+    {
+        double dipScale = GetDipScale();
+        var screens = System.Windows.Forms.Screen.AllScreens;
+        var result = new List<MonitorWorkArea>(screens.Length);
+
+        foreach (var screen in screens)
+        {
+            var wa = screen.WorkingArea;
+            result.Add(new MonitorWorkArea(
+                screen.DeviceName,
+                screen.Primary,
+                wa.Left * dipScale,
+                wa.Top * dipScale,
+                wa.Right * dipScale,
+                wa.Bottom * dipScale));
+        }
+
+        if (result.Count == 0)
+        {
+            result.Add(new MonitorWorkArea(
+                "PRIMARY",
+                true,
+                0,
+                0,
+                SystemParameters.PrimaryScreenWidth,
+                SystemParameters.PrimaryScreenHeight));
+        }
+
+        return result;
+    }
+
+    private (double? PositionX, string? MonitorDeviceName, double? MonitorRelativeX) CapturePositionForProfile()
+    {
+        if (!double.IsFinite(Left) || !double.IsFinite(Top))
+        {
+            return (null, null, null);
+        }
+
+        double dipScale = GetDipScale();
+        double effectiveWidth = (double.IsFinite(Width) && Width > 0) ? Width : _currentSpriteWidth;
+        double effectiveHeight = (double.IsFinite(Height) && Height > 0) ? Height : _currentSpriteHeight;
+        double centerX = Left + effectiveWidth / 2.0;
+        double centerY = Top + effectiveHeight / 2.0;
+
+        var physicalPoint = new System.Drawing.Point(
+            (int)Math.Round(centerX / dipScale),
+            (int)Math.Round(centerY / dipScale));
+
+        var primary = System.Windows.Forms.Screen.PrimaryScreen;
+        var screen = (primary != null) ? System.Windows.Forms.Screen.FromPoint(physicalPoint) : null;
+
+        MonitorWorkArea workArea;
+        if (screen != null)
+        {
+            var wa = screen.WorkingArea;
+            workArea = new MonitorWorkArea(
+                screen.DeviceName,
+                screen.Primary,
+                wa.Left * dipScale,
+                wa.Top * dipScale,
+                wa.Right * dipScale,
+                wa.Bottom * dipScale);
+        }
+        else
+        {
+            workArea = new MonitorWorkArea(
+                "PRIMARY",
+                true,
+                0,
+                0,
+                SystemParameters.PrimaryScreenWidth,
+                SystemParameters.PrimaryScreenHeight);
+        }
+
+        double relativeX = PetPositionResolver.ComputeRelativeX(Left, effectiveWidth, workArea);
+        return (Math.Round(Left), workArea.DeviceName, Math.Round(relativeX, 4));
     }
 
     public void ApplyProfile(CharacterProfileItem profile)

@@ -191,4 +191,56 @@ public class ProfileManagerTests
         var result = ProfileManager.LoadFromFile(nonExistent);
         Assert.Null(result);
     }
+
+    [Fact]
+    public void SerializeAndDeserialize_WithSavedPosition_RoundTripsSuccessfully()
+    {
+        var original = new PetProfile
+        {
+            Version = 1,
+            Characters =
+            [
+                new CharacterProfileItem
+                {
+                    CharacterName = "chiikawa",
+                    PositionX = 2450,
+                    MonitorDeviceName = @"\\.\DISPLAY2",
+                    MonitorRelativeX = 0.425
+                }
+            ]
+        };
+
+        string json = ProfileManager.Serialize(original);
+        var restored = ProfileManager.Deserialize(json);
+
+        Assert.NotNull(restored);
+        Assert.Single(restored.Characters);
+        Assert.Equal(2450, restored.Characters[0].PositionX);
+        Assert.Equal(@"\\.\DISPLAY2", restored.Characters[0].MonitorDeviceName);
+        Assert.Equal(0.425, restored.Characters[0].MonitorRelativeX);
+    }
+
+    [Fact]
+    public void Deserialize_LegacyProfileWithoutPositionFields_LeavesPositionNull()
+    {
+        string legacyJson = """
+            {
+              "Version": 1,
+              "Characters": [
+                {
+                  "CharacterName": "usagi",
+                  "ScaleRatio": 1.0
+                }
+              ]
+            }
+            """;
+
+        var restored = ProfileManager.Deserialize(legacyJson);
+
+        Assert.NotNull(restored);
+        Assert.Single(restored.Characters);
+        Assert.Null(restored.Characters[0].PositionX);
+        Assert.Null(restored.Characters[0].MonitorDeviceName);
+        Assert.Null(restored.Characters[0].MonitorRelativeX);
+    }
 }

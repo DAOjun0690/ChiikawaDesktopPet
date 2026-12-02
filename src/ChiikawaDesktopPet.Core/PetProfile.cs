@@ -20,6 +20,9 @@ public class CharacterProfileItem
     public bool ClickThrough { get; set; } = false;
     public double DialogueImageMaxWidth { get; set; } = 260.0;
     public double DialogueImageMaxHeight { get; set; } = 200.0;
+    public double? PositionX { get; set; }
+    public string? MonitorDeviceName { get; set; }
+    public double? MonitorRelativeX { get; set; }
 }
 
 public class BongoProfileState

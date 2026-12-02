@@ -789,12 +789,7 @@ public partial class App : Application
         string displayName = GetCharacterInstanceDisplayName(key, nextIndex);
 
         var window = new CharacterWindow(key, nextIndex, displayName);
-        window.Spawn(initialX);
-
-        if (profile != null)
-        {
-            window.ApplyProfile(profile);
-        }
+        window.Spawn(initialX, profile);
 
         var playSubmenu = new MenuItem(displayName);
         foreach (var animName in window.AllAnimationNames())

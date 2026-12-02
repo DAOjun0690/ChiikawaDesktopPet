@@ -49,6 +49,7 @@ public partial class CharacterWindow
                 _pendingHideBubbleAfterJump = false;
                 DetachFromWindow();
                 _isFalling = false;
+                _pendingSavePositionAfterFall = false;
                 _isShaking = false;
                 _grabbedSprite = RandomFrom(_sprites, "grabbed");
                 SetSprite(_grabbedSprite);
@@ -133,9 +134,11 @@ public partial class CharacterWindow
             if (TryFindSnapTargetWindow(out var targetHwnd, out var targetRect))
             {
                 AttachToWindow(targetHwnd, targetRect);
+                ProfileChanged?.Invoke();
             }
             else
             {
+                _pendingSavePositionAfterFall = true;
                 FallTo();
             }
         }

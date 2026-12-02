@@ -172,6 +172,8 @@ public partial class CharacterWindow
         AnimatePosition(new PetPoint((int)Left, outcome.LandingPoint.Y), outcome.DurationMs, onComplete: () =>
         {
             _isFalling = false;
+            bool shouldSavePosition = _pendingSavePositionAfterFall;
+            _pendingSavePositionAfterFall = false;
             if (outcome.Crashed)
             {
                 _isAnimating = false;
@@ -186,6 +188,11 @@ public partial class CharacterWindow
             else
             {
                 EnterIdleState();
+            }
+
+            if (shouldSavePosition && !_isShuttingDown)
+            {
+                ProfileChanged?.Invoke();
             }
         });
     }

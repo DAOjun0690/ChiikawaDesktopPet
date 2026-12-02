@@ -164,4 +164,72 @@ public class ProfileWpfTests
             window.Close();
         });
     }
+
+    [Fact]
+    public void CharacterWindow_ToProfileItem_WithFinitePosition_CapturesPositionAndMonitor()
+    {
+        RunInSta(() =>
+        {
+            var window = new CharacterWindow("chiikawa", 1);
+            window.Left = 240;
+            window.Top = 300;
+            window.Width = 150;
+            window.Height = 150;
+
+            var item = window.ToProfileItem();
+
+            Assert.Equal(240, item.PositionX);
+            Assert.False(string.IsNullOrWhiteSpace(item.MonitorDeviceName));
+            Assert.NotNull(item.MonitorRelativeX);
+            Assert.InRange(item.MonitorRelativeX!.Value, 0.0, 1.0);
+
+            window.Close();
+        });
+    }
+
+    [Fact]
+    public void CharacterWindow_SpawnWithSavedPosition_RestoresDirectlyOnGroundWithoutDropping()
+    {
+        RunInSta(() =>
+        {
+            var monitors = CharacterWindow.GetAllMonitorWorkAreasInDips();
+            Assert.NotEmpty(monitors);
+            var primary = monitors[0];
+            foreach (var m in monitors)
+            {
+                if (m.IsPrimary)
+                {
+                    primary = m;
+                    break;
+                }
+            }
+
+            double expectedX = Math.Round(primary.Left + Math.Min(180, Math.Max(0, primary.Width - 250)));
+            var savedProfile = new CharacterProfileItem
+            {
+                CharacterName = "chiikawa",
+                ScaleRatio = 1.0,
+                RandomAnimationsEnabled = false,
+                MonitorDeviceName = primary.DeviceName,
+                PositionX = expectedX,
+                MonitorRelativeX = 0.25
+            };
+
+            var window = new CharacterWindow("chiikawa", 1);
+            window.Spawn(initialX: 10, restoreProfile: savedProfile);
+
+            try
+            {
+                Assert.True(Math.Abs(window.Left - expectedX) <= 2.0, $"Expected Left near {expectedX}, actual {window.Left}");
+                Assert.True(window.Top > primary.Top, $"Expected pet restored on ground, not at top ({window.Top})");
+                double expectedBottom = primary.Bottom;
+                Assert.True(Math.Abs((window.Top + window.Height) - expectedBottom) <= 2.0,
+                    $"Expected bottom near {expectedBottom}, actual {window.Top + window.Height}");
+            }
+            finally
+            {
+                window.Shutdown();
+            }
+        });
+    }
 }
