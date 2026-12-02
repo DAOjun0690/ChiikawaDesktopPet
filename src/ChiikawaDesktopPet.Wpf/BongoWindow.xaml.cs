@@ -73,9 +73,12 @@ public partial class BongoWindow : Window, IClickThroughWindow
     public bool HasBananaTreeForCurrentSkin =>
         _currentSkin != null &&
         (string.Equals(_currentSkin.Info.Key, "chesthair_monkey", StringComparison.OrdinalIgnoreCase) ||
+         _currentSkin.SidePropAssets != null ||
          _currentSkin.EatFrames.Count > 0);
     public bool CanCurrentSkinEatBanana => HasBananaTreeForCurrentSkin && _currentSkin != null && _currentSkin.EatFrames.Count > 0;
     public BananaGrowthStage CurrentBananaStage => _bananaTracker.Stage;
+
+    private BananaTreeAssets GetActiveSidePropAssets() => _currentSkin?.SidePropAssets ?? _bananaTreeAssets;
 
     public event Action? VisibilityChanged;
     public event Action<bool>? ClickThroughChanged;
@@ -181,7 +184,16 @@ public partial class BongoWindow : Window, IClickThroughWindow
         _bananaSwayTimer.Tick += (_, _) =>
         {
             _bananaSwayPhase += 0.22;
-            BananaSwayTransform.Angle = Math.Sin(_bananaSwayPhase) * 6.5;
+            if (GetActiveSidePropAssets().UsesVerticalBobAnimation)
+            {
+                BananaSwayTransform.Angle = 0;
+                BananaBobTransform.Y = Math.Sin(_bananaSwayPhase) * 3.5;
+            }
+            else
+            {
+                BananaBobTransform.Y = 0;
+                BananaSwayTransform.Angle = Math.Sin(_bananaSwayPhase) * 6.5;
+            }
         };
 
         _statsSaveDebounceTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
@@ -653,7 +665,7 @@ public partial class BongoWindow : Window, IClickThroughWindow
         }
 
         bool rolledOver = _bananaTracker.EnsureCurrentLocalDate();
-        BananaTreeContainer.ToolTip = _bananaTracker.FormatTooltip(CanCurrentSkinEatBanana);
+        BananaTreeContainer.ToolTip = _bananaTracker.FormatTooltip(CanCurrentSkinEatBanana, _currentSkin?.Info.Key);
         if (rolledOver)
         {
             _bananaTracker.SyncToConfig(_config);
@@ -708,17 +720,21 @@ public partial class BongoWindow : Window, IClickThroughWindow
             BananaTreeContainer.ToolTip = null;
             _bananaSwayTimer.Stop();
             BananaSwayTransform.Angle = 0;
+            BananaBobTransform.Y = 0;
             return;
         }
 
+        var sidePropAssets = GetActiveSidePropAssets();
+        BananaTreeBaseImage.Source = sidePropAssets.TreeBase;
+
         var stage = _bananaTracker.Stage;
-        var fruit = _bananaTreeAssets.GetFruitForStage(stage);
+        var fruit = sidePropAssets.GetFruitForStage(stage);
         BananaFruitImage.Source = fruit;
         BananaFruitImage.Visibility = fruit != null ? Visibility.Visible : Visibility.Collapsed;
 
         bool canEatNow = _bananaTracker.IsRipe && CanCurrentSkinEatBanana && !_isEatingBanana;
         BananaTreeContainer.Cursor = canEatNow ? System.Windows.Input.Cursors.Hand : System.Windows.Input.Cursors.Arrow;
-        BananaTreeContainer.ToolTip = _bananaTracker.FormatTooltip(CanCurrentSkinEatBanana);
+        BananaTreeContainer.ToolTip = _bananaTracker.FormatTooltip(CanCurrentSkinEatBanana, _currentSkin?.Info.Key);
 
         if (_bananaTracker.IsRipe && !_isBossKeyHidden && !_isSystemSuspended && _config.IsEnabled)
         {
@@ -732,6 +748,7 @@ public partial class BongoWindow : Window, IClickThroughWindow
         {
             _bananaSwayTimer.Stop();
             BananaSwayTransform.Angle = 0;
+            BananaBobTransform.Y = 0;
         }
     }
 
@@ -768,7 +785,8 @@ public partial class BongoWindow : Window, IClickThroughWindow
         {
             _eatFrameIndex = 0;
             _eatLoopsCompleted++;
-            if (_eatLoopsCompleted >= EatAnimationLoops)
+            int targetLoops = Math.Max(1, _currentSkin.EatAnimationLoops);
+            if (_eatLoopsCompleted >= targetLoops)
             {
                 StopEatingAnimation();
                 return;

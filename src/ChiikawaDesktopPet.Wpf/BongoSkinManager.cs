@@ -15,6 +15,7 @@ public class BananaTreeAssets
     public BitmapSource? Stage2Small { get; init; }
     public BitmapSource? Stage3Medium { get; init; }
     public BitmapSource? Stage4Ripe { get; init; }
+    public bool UsesVerticalBobAnimation { get; init; }
 
     public BitmapSource? GetFruitForStage(BananaGrowthStage stage) => stage switch
     {
@@ -50,6 +51,8 @@ public class BongoSkin
     public BitmapSource? FaceOverdrive { get; set; }
     public BitmapSource? OverdriveEffect { get; set; }
     public IReadOnlyList<BitmapSource> EatFrames { get; set; } = [];
+    public BananaTreeAssets? SidePropAssets { get; set; }
+    public int EatAnimationLoops { get; set; } = 2;
 }
 
 public class BongoSkinManager
@@ -179,7 +182,9 @@ public class BongoSkinManager
             FaceFocused = manifest.FaceFocusedFile != null ? LoadImage(Path.Combine(skinDir, manifest.FaceFocusedFile)) : null,
             FaceOverdrive = manifest.FaceOverdriveFile != null ? LoadImage(Path.Combine(skinDir, manifest.FaceOverdriveFile)) : null,
             OverdriveEffect = manifest.OverdriveEffectFile != null ? LoadImage(Path.Combine(skinDir, manifest.OverdriveEffectFile)) : null,
-            EatFrames = LoadEatFrames(Path.Combine(skinDir, "eat"))
+            EatFrames = LoadEatFrames(Path.Combine(skinDir, "eat")),
+            SidePropAssets = LoadSkinSidePropAssets(skinDir),
+            EatAnimationLoops = string.Equals(key, "usagi", StringComparison.OrdinalIgnoreCase) ? 1 : 2
         };
 
         _loadedSkins[key] = skin;
@@ -197,9 +202,37 @@ public class BongoSkinManager
             Stage1Sprout = LoadImage(Path.Combine(dir, "banana_stage_1.png")),
             Stage2Small = LoadImage(Path.Combine(dir, "banana_stage_2.png")),
             Stage3Medium = LoadImage(Path.Combine(dir, "banana_stage_3.png")),
-            Stage4Ripe = LoadImage(Path.Combine(dir, "banana_stage_4.png"))
+            Stage4Ripe = LoadImage(Path.Combine(dir, "banana_stage_4.png")),
+            UsesVerticalBobAnimation = false
         };
         return _bananaTreeAssets;
+    }
+
+    private static BananaTreeAssets? LoadSkinSidePropAssets(string skinDir)
+    {
+        string springDir = Path.Combine(skinDir, "spring");
+        if (!Directory.Exists(springDir)) return null;
+
+        var treeBase = LoadImage(Path.Combine(springDir, "spring_base.png"));
+        var stage1 = LoadImage(Path.Combine(springDir, "spring_stage_1.png"));
+        var stage2 = LoadImage(Path.Combine(springDir, "spring_stage_2.png"));
+        var stage3 = LoadImage(Path.Combine(springDir, "spring_stage_3.png"));
+        var stage4 = LoadImage(Path.Combine(springDir, "spring_stage_4.png"));
+
+        if (treeBase == null && stage1 == null && stage2 == null && stage3 == null && stage4 == null)
+        {
+            return null;
+        }
+
+        return new BananaTreeAssets
+        {
+            TreeBase = treeBase,
+            Stage1Sprout = stage1,
+            Stage2Small = stage2,
+            Stage3Medium = stage3,
+            Stage4Ripe = stage4,
+            UsesVerticalBobAnimation = true
+        };
     }
 
     private static IReadOnlyList<BitmapSource> LoadEatFrames(string eatDir)

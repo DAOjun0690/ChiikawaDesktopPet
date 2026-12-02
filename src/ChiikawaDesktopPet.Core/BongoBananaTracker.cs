@@ -267,16 +267,26 @@ public class BongoBananaTracker
         config.DailyCopyPasteCount = _todayCopyPasteCount;
     }
 
-    public string FormatTooltip(bool canEat)
+    public string FormatTooltip(bool canEat, string? skinKey = null)
     {
         int todayCopyPaste = TodayCopyPasteCount;
         int todayEaten = TodayBananasEaten;
-        string header = IsRipe
-            ? (canEat
-                ? "🍌 香蕉熟成了！（左鍵點擊餵猴子吃）"
-                : "🍌 香蕉熟成了！（切換至猴子造型即可點擊享用）")
-            : "🌴 香蕉樹";
+        bool isUsagi = string.Equals(skinKey, "usagi", StringComparison.OrdinalIgnoreCase);
 
-        return $"{header}\nCtrl+C / Ctrl+V：{CurrentProgress} / {Threshold}\n今日複製貼上：{todayCopyPaste} 次｜累計複製貼上：{TotalCopyPasteCount} 次\n今日吃掉：{todayEaten} 根｜累計吃掉：{TotalBananasEaten} 根";
+        string header = isUsagi
+            ? (IsRipe
+                ? (canEat
+                    ? "🥟 披薩饅頭湧出來了！（左鍵點擊餵烏薩奇吃）"
+                    : "🥟 披薩饅頭湧出來了！（切換至烏薩奇造型即可點擊享用）")
+                : "⛲ 湧泉")
+            : (IsRipe
+                ? (canEat
+                    ? "🍌 香蕉熟成了！（左鍵點擊餵猴子吃）"
+                    : "🍌 香蕉熟成了！（切換至猴子造型即可點擊享用）")
+                : "🌴 香蕉樹");
+
+        string unit = isUsagi ? "顆" : "根";
+
+        return $"{header}\nCtrl+C / Ctrl+V：{CurrentProgress} / {Threshold}\n今日複製貼上：{todayCopyPaste} 次｜累計複製貼上：{TotalCopyPasteCount} 次\n今日吃掉：{todayEaten} {unit}｜累計吃掉：{TotalBananasEaten} {unit}";
     }
 }

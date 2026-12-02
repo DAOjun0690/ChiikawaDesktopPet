@@ -384,6 +384,97 @@ public class BongoBananaTreeTests
         Assert.Null(failure);
     }
 
+    [Fact]
+    public void BongoWindow_UsagiSpringGrowthAndPizzaBunEatingFlow_WorksEndToEnd()
+    {
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var config = new BongoConfig
+                {
+                    IsEnabled = true,
+                    CurrentSkinKey = "usagi",
+                    BananaThreshold = 4
+                };
+                var skinManager = new BongoSkinManager();
+                var usagiSkin = skinManager.LoadSkin("usagi");
+                Assert.NotNull(usagiSkin.SidePropAssets);
+                Assert.True(usagiSkin.SidePropAssets!.UsesVerticalBobAnimation);
+                Assert.NotNull(usagiSkin.SidePropAssets.TreeBase);
+                Assert.NotNull(usagiSkin.SidePropAssets.Stage1Sprout);
+                Assert.NotNull(usagiSkin.SidePropAssets.Stage2Small);
+                Assert.NotNull(usagiSkin.SidePropAssets.Stage3Medium);
+                Assert.NotNull(usagiSkin.SidePropAssets.Stage4Ripe);
+                Assert.Equal(35, usagiSkin.EatFrames.Count);
+                Assert.Equal(1, usagiSkin.EatAnimationLoops);
+
+                using var keyboardHook = new GlobalKeyboardHook();
+                using var mouseHook = new GlobalMouseHook();
+                var window = new BongoWindow(config, skinManager, keyboardHook, mouseHook);
+                window.ApplySkin("usagi");
+
+                Assert.True(window.HasBananaTreeForCurrentSkin);
+                Assert.True(window.CanCurrentSkinEatBanana);
+                Assert.Equal(Visibility.Visible, window.BananaTreeContainer.Visibility);
+                Assert.Same(usagiSkin.SidePropAssets.TreeBase, window.BananaTreeBaseImage.Source);
+                Assert.Contains("⛲ 湧泉", window.BananaTreeContainer.ToolTip?.ToString() ?? string.Empty);
+                Assert.Contains("顆", window.BananaTreeContainer.ToolTip?.ToString() ?? string.Empty);
+
+                // Grow through 4 stages
+                window.ProcessKeyDownOnUiThread(BongoBananaTracker.VkLControl);
+                for (int i = 0; i < 4; i++)
+                {
+                    int key = i % 2 == 0 ? BongoBananaTracker.VkC : BongoBananaTracker.VkV;
+                    window.ProcessKeyDownOnUiThread(key);
+                    window.ProcessKeyUpOnUiThread(key);
+                }
+                window.ProcessKeyUpOnUiThread(BongoBananaTracker.VkLControl);
+
+                Assert.Equal(BananaGrowthStage.Ripe, window.CurrentBananaStage);
+                Assert.Same(usagiSkin.SidePropAssets.Stage4Ripe, window.BananaFruitImage.Source);
+                Assert.Contains("披薩饅頭湧出來了！（左鍵點擊餵烏薩奇吃）", window.BananaTreeContainer.ToolTip?.ToString() ?? string.Empty);
+
+                // Switch to monkey -> shares ripe progress, swaps tooltip & tree base
+                window.ApplySkin("chesthair_monkey");
+                Assert.Equal(BananaGrowthStage.Ripe, window.CurrentBananaStage);
+                Assert.Contains("左鍵點擊餵猴子吃", window.BananaTreeContainer.ToolTip?.ToString() ?? string.Empty);
+                Assert.Contains("根", window.BananaTreeContainer.ToolTip?.ToString() ?? string.Empty);
+
+                // Switch back to usagi -> eat the pizza bun!
+                window.ApplySkin("usagi");
+                Assert.True(window.TryEatRipeBanana());
+                Assert.True(window.IsEatingBanana);
+                Assert.Equal(BananaGrowthStage.Empty, window.CurrentBananaStage);
+                Assert.Equal(1, config.TotalBananasEaten);
+                Assert.Equal(Visibility.Visible, window.EatAnimationImage.Visibility);
+                Assert.Equal(Visibility.Collapsed, window.FaceImage.Visibility);
+
+                // Usagi plays 1 full narrative loop (35 frames)
+                for (int i = 0; i < 34; i++)
+                {
+                    window.AdvanceEatAnimationFrame();
+                    Assert.True(window.IsEatingBanana);
+                }
+                window.AdvanceEatAnimationFrame();
+                Assert.False(window.IsEatingBanana);
+                Assert.Equal(Visibility.Collapsed, window.EatAnimationImage.Visibility);
+                Assert.Equal(Visibility.Visible, window.FaceImage.Visibility);
+
+                window.Close();
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        Assert.Null(failure);
+    }
+
     private static void RenderVisualToPng(FrameworkElement element, string filePath)
     {
         element.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));

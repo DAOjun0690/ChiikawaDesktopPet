@@ -58,14 +58,14 @@ public class BongoSkinAssetGeneratorTests
             mousepadBorderColor: Color.FromRgb(154, 194, 238),
             charType: CharacterKind.Hachiware);
 
-        // Usagi (兔兔烏薩奇) - Light pastel yellow fur, long ears, warm yellow/gold accents
+        // Usagi (兔兔烏薩奇) - Warm creamy pastel yellow fur matching official illustration
         GenerateSkin(
             repoRoot: current,
             root: bongoRoot,
             key: "usagi",
             displayName: "Usagi (兔兔烏薩奇)",
             desc: "兔兔烏薩奇狂暴敲鍵盤與高速滑鼠點擊，超頻速度破表高喊烏哈（YAHA）！",
-            furColor: Color.FromRgb(255, 246, 197),
+            furColor: Color.FromRgb(255, 244, 200),
             accentColor: Color.FromRgb(255, 209, 102),
             mousepadColor: Color.FromRgb(255, 249, 224),
             mousepadBorderColor: Color.FromRgb(244, 212, 134),
@@ -91,6 +91,10 @@ public class BongoSkinAssetGeneratorTests
         Assert.True(File.Exists(Path.Combine(bongoRoot, "usagi", "body.png")));
         Assert.True(File.Exists(Path.Combine(bongoRoot, "chesthair_monkey", "body.png")));
         Assert.True(File.Exists(Path.Combine(bongoRoot, "chesthair_monkey", "eat", "eat_01.png")));
+        Assert.True(File.Exists(Path.Combine(bongoRoot, "usagi", "eat", "eat_01.png")));
+        Assert.True(File.Exists(Path.Combine(bongoRoot, "usagi", "eat", "eat_35.png")));
+        Assert.True(File.Exists(Path.Combine(bongoRoot, "usagi", "spring", "spring_base.png")));
+        Assert.True(File.Exists(Path.Combine(bongoRoot, "usagi", "spring", "spring_stage_4.png")));
         Assert.True(File.Exists(Path.Combine(bongoRoot, "_shared", "banana_tree", "tree_base.png")));
         Assert.True(File.Exists(Path.Combine(bongoRoot, "_shared", "banana_tree", "banana_stage_4.png")));
     }
@@ -260,24 +264,33 @@ public class BongoSkinAssetGeneratorTests
             dc.DrawRoundedRectangle(spacebarBrush, null, new Rect(272, r4Y, 14, 12), 2.5, 2.5);
         });
 
-        // 2. Character Expressions: Rendered using the authentic official sprites!
-        // 2a. Face Normal (Authentic official character from spawn.png)
-        SavePng(Path.Combine(dir, "face_normal.png"), dc =>
+        // 2. Character Expressions: Rendered using authentic official sprites (or custom Nagano-style vector art for Usagi)
+        if (charType == CharacterKind.Usagi)
         {
-            dc.DrawImage(normalBmp, petRectNormal);
-        });
+            SavePng(Path.Combine(dir, "face_normal.png"), dc => UsagiBongoArtwork.DrawUsagiNormal(dc));
+            SavePng(Path.Combine(dir, "face_focused.png"), dc => UsagiBongoArtwork.DrawUsagiFocused(dc));
+            SavePng(Path.Combine(dir, "face_overdrive.png"), dc => UsagiBongoArtwork.DrawUsagiOverdrive(dc));
+        }
+        else
+        {
+            // 2a. Face Normal (Authentic official character from spawn.png)
+            SavePng(Path.Combine(dir, "face_normal.png"), dc =>
+            {
+                dc.DrawImage(normalBmp, petRectNormal);
+            });
 
-        // 2b. Face Focused (Authentic official focused character)
-        SavePng(Path.Combine(dir, "face_focused.png"), dc =>
-        {
-            dc.DrawImage(focusedBmp, petRectFocused);
-        });
+            // 2b. Face Focused (Authentic official focused character)
+            SavePng(Path.Combine(dir, "face_focused.png"), dc =>
+            {
+                dc.DrawImage(focusedBmp, petRectFocused);
+            });
 
-        // 2c. Face Overdrive (Authentic crying / determined character)
-        SavePng(Path.Combine(dir, "face_overdrive.png"), dc =>
-        {
-            dc.DrawImage(overdriveBmp, petRectOverdrive);
-        });
+            // 2c. Face Overdrive (Authentic crying / determined character)
+            SavePng(Path.Combine(dir, "face_overdrive.png"), dc =>
+            {
+                dc.DrawImage(overdriveBmp, petRectOverdrive);
+            });
+        }
 
         // 3. Left Paw (Mouse Hand on the LEFT - Arm extends from body down to mini-mouse on mousepad)
         // 3a. Left Paw Up: Arm extending from body, resting on mini-mouse
@@ -388,10 +401,15 @@ public class BongoSkinAssetGeneratorTests
             dc.DrawImage(right, new Rect(0, 0, Width, Height));
         });
 
-        // 8. For ChesthairMonkey, generate Bongo-aligned banana eating animation frames
+        // 8. Generate skin-specific eating animation & side prop assets
         if (charType == CharacterKind.ChesthairMonkey)
         {
             GenerateMonkeyEatFrames(repoRoot, dir);
+        }
+        else if (charType == CharacterKind.Usagi)
+        {
+            UsagiBongoArtwork.GenerateUsagiSpringAssets(dir, SavePngSized);
+            UsagiBongoArtwork.GenerateUsagiEatFrames(dir, SavePng);
         }
     }
 
