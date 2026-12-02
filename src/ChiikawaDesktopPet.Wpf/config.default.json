@@ -372,6 +372,36 @@
       "slowpoke": { "fps": 7 }
     }
   },
+  "cinnamoroll": {
+    "animations": {
+      "walkleft": { "fps": 10 },
+      "walkright": { "fps": 10 },
+      "yay": { "fps": 10 },
+      "yahoo": { "fps": 10 },
+      "thanks": { "fps": 10 },
+      "sorry": { "fps": 9 },
+      "pretty": { "fps": 10 },
+      "ok": { "fps": 6 },
+      "window": { "fps": 10 },
+      "coffee": { "fps": 10 },
+      "sure": { "fps": 10 },
+      "mocha": { "fps": 10 },
+      "congrats": { "fps": 10 },
+      "wiggle": { "fps": 10 },
+      "boom": { "fps": 10 },
+      "nap": { "fps": 5 },
+      "wake": { "fps": 9 },
+      "dream": { "fps": 10 },
+      "march": { "fps": 9 },
+      "heartbreak": { "fps": 6 },
+      "onmyway": { "fps": 10 },
+      "bike": { "fps": 8 },
+      "skate": { "fps": 10 },
+      "faint": { "fps": 7 },
+      "stack": { "fps": 7 },
+      "prince": { "fps": 8 }
+    }
+  },
   "coanimations": {
     "animations": {
       "chiikawa_momonga": { "fps": 15 }

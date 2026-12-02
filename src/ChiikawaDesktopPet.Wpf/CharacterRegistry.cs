@@ -35,7 +35,8 @@ internal static class CharacterRegistry
         ("nailong", "奶龍 (Nai Long)", true),
         ("chesthair_dog", "LV.76 野生喵喵怪(屬性:狗狗)", true),
         ("ditto", "精靈寶可夢 百變怪 (Ditto)", true),
-        ("psyduck", "精靈寶可夢 可達鴨 (Psyduck)", true)
+        ("psyduck", "精靈寶可夢 可達鴨 (Psyduck)", true),
+        ("cinnamoroll", "大耳狗喜拿 (Cinnamoroll)", true)
     ];
 
     public static readonly string[] AutoSpawnCandidates =

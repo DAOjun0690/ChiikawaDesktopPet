@@ -30,6 +30,7 @@ public class TrayMenuTests
     [InlineData("chesthair_dog", "LV.76 野生喵喵怪(屬性:狗狗)")]
     [InlineData("ditto", "精靈寶可夢 百變怪 (Ditto)")]
     [InlineData("psyduck", "精靈寶可夢 可達鴨 (Psyduck)")]
+    [InlineData("cinnamoroll", "大耳狗喜拿 (Cinnamoroll)")]
     public void GetCharacterDisplayName_KnownCharacter_ReturnsExpectedDisplayName(string key, string expectedDisplayName)
     {
         string displayName = App.GetCharacterDisplayName(key);
@@ -215,6 +216,39 @@ public class TrayMenuTests
     public void GetAnimationDisplayName_Psyduck_ReturnsTraditionalChineseDisplayName(string animKey, string expectedDisplayName)
     {
         string displayName = App.GetAnimationDisplayName(animKey, "psyduck");
+        Assert.Equal(expectedDisplayName, displayName);
+    }
+
+    [Theory]
+    [InlineData("yay", "耶～愛心歡呼 (開心飛撲)")]
+    [InlineData("yahoo", "呀呼♪晴空飛翔 (雲朵漫遊)")]
+    [InlineData("thanks", "謝謝♡微笑致謝 (比心搖擺)")]
+    [InlineData("sorry", "對不起啦…低頭道歉 (垂耳委屈)")]
+    [InlineData("pretty", "好看嗎？蝴蝶結裝扮 (俏皮歪頭)")]
+    [InlineData("ok", "耳朵圈圈 OK (沒問題喔)")]
+    [InlineData("window", "開窗打招呼 (請多多指教)")]
+    [InlineData("coffee", "辛苦了♡咖啡廳端茶 (肉桂捲招待)")]
+    [InlineData("sure", "好啊！開心點頭 (雙手合十)")]
+    [InlineData("mocha", "不要這樣嘛～摩卡害羞 (跺腳扭動)")]
+    [InlineData("congrats", "恭喜你！禮物盒驚喜 (拉花慶祝)")]
+    [InlineData("wiggle", "好友貼貼扭動 (與戚風撒嬌)")]
+    [InlineData("boom", "拍耳登場咚！(大耳震撼)")]
+    [InlineData("nap", "呼嚕…趴墊打盹 (翻身賴床)")]
+    [InlineData("wake", "蛤！睡夢驚醒 (彈跳起床)")]
+    [InlineData("dream", "以上都是我夢到的 (賴床裝傻)")]
+    [InlineData("march", "噠噠噠！好友列隊跑 (歡樂遊行)")]
+    [InlineData("heartbreak", "心碎成片 (石化崩塌)")]
+    [InlineData("onmyway", "馬上到喔！光速飛奔 (音速飛行)")]
+    [InlineData("bike", "久等啦！加速騎腳踏車 (衝刺登場)")]
+    [InlineData("skate", "雲朵滑板特技 (帥氣騰空)")]
+    [InlineData("faint", "虛脫昏倒… (無力滾走)")]
+    [InlineData("stack", "好友疊羅漢 (全家福疊疊樂)")]
+    [InlineData("prince", "小王子揮手 (皇冠閃亮亮)")]
+    [InlineData("walkleft", "向左飛 (拍耳飄浮)")]
+    [InlineData("walkright", "向右飛 (拍耳飄浮)")]
+    public void GetAnimationDisplayName_Cinnamoroll_ReturnsTraditionalChineseDisplayName(string animKey, string expectedDisplayName)
+    {
+        string displayName = App.GetAnimationDisplayName(animKey, "cinnamoroll");
         Assert.Equal(expectedDisplayName, displayName);
     }
 

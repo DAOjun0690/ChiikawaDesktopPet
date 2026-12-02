@@ -216,6 +216,35 @@ public partial class App : Application
                 ["slowpoke"] = "與呆呆獸對望 (雙呆發愣)",
                 ["walkleft"] = "向左走 (呆萌搖擺)",
                 ["walkright"] = "向右走 (呆萌搖擺)"
+            }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase),
+            ["cinnamoroll"] = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["yay"] = "耶～愛心歡呼 (開心飛撲)",
+                ["yahoo"] = "呀呼♪晴空飛翔 (雲朵漫遊)",
+                ["thanks"] = "謝謝♡微笑致謝 (比心搖擺)",
+                ["sorry"] = "對不起啦…低頭道歉 (垂耳委屈)",
+                ["pretty"] = "好看嗎？蝴蝶結裝扮 (俏皮歪頭)",
+                ["ok"] = "耳朵圈圈 OK (沒問題喔)",
+                ["window"] = "開窗打招呼 (請多多指教)",
+                ["coffee"] = "辛苦了♡咖啡廳端茶 (肉桂捲招待)",
+                ["sure"] = "好啊！開心點頭 (雙手合十)",
+                ["mocha"] = "不要這樣嘛～摩卡害羞 (跺腳扭動)",
+                ["congrats"] = "恭喜你！禮物盒驚喜 (拉花慶祝)",
+                ["wiggle"] = "好友貼貼扭動 (與戚風撒嬌)",
+                ["boom"] = "拍耳登場咚！(大耳震撼)",
+                ["nap"] = "呼嚕…趴墊打盹 (翻身賴床)",
+                ["wake"] = "蛤！睡夢驚醒 (彈跳起床)",
+                ["dream"] = "以上都是我夢到的 (賴床裝傻)",
+                ["march"] = "噠噠噠！好友列隊跑 (歡樂遊行)",
+                ["heartbreak"] = "心碎成片 (石化崩塌)",
+                ["onmyway"] = "馬上到喔！光速飛奔 (音速飛行)",
+                ["bike"] = "久等啦！加速騎腳踏車 (衝刺登場)",
+                ["skate"] = "雲朵滑板特技 (帥氣騰空)",
+                ["faint"] = "虛脫昏倒… (無力滾走)",
+                ["stack"] = "好友疊羅漢 (全家福疊疊樂)",
+                ["prince"] = "小王子揮手 (皇冠閃亮亮)",
+                ["walkleft"] = "向左飛 (拍耳飄浮)",
+                ["walkright"] = "向右飛 (拍耳飄浮)"
             }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase)
         }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
