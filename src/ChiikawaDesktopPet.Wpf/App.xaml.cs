@@ -344,6 +344,7 @@ public partial class App : Application
     private static AppSettings _settings = new();
     private bool _isShuttingDown;
     private bool _isRestoringProfile;
+    private bool _hasCompletedStartup;
     private bool _isAutoSaveDirty;
     private bool _isSystemSuspended;
     private bool _bongoNeedsRecreateAfterHidden;
@@ -395,6 +396,7 @@ public partial class App : Application
         if (!isFirstInstance)
         {
             mutex?.Dispose();
+            CrashLogger.Info("Secondary instance detected; signaling wakeup and exiting.", "App.OnStartup");
 
             // Another instance is already running. Signal it to wake up/unhide if hidden.
             try
@@ -435,10 +437,8 @@ public partial class App : Application
         _globalKeyboardHook = new GlobalKeyboardHook();
         _globalMouseHook = new GlobalMouseHook();
         _bongoWindow = CreateBongoWindow();
-        if (_settings.Bongo.IsEnabled)
-        {
-            _bongoWindow.ShowBongo();
-        }
+        // ponytail: defer ShowBongo() & WH_MOUSE_LL hook installation until after character restore finishes to prevent OS-wide mouse freeze on startup
+        ClickThroughManager.Instance.PauseHook();
 
         _trayContextMenu = new ContextMenuStrip();
 
@@ -686,6 +686,7 @@ public partial class App : Application
             // Gracefully ignore if hotkey registration fails
         }
 
+        var startupSw = System.Diagnostics.Stopwatch.StartNew();
         bool restored = false;
         if (_settings.AutoSaveProfile)
         {
@@ -698,6 +699,24 @@ public partial class App : Application
             string initialCharacter = CharacterRegistry.AutoSpawnCandidates[Random.Shared.Next(CharacterRegistry.AutoSpawnCandidates.Length)];
             SpawnCharacter(initialCharacter);
         }
+
+        if (_settings.Bongo.IsEnabled && _bongoWindow != null && !_bongoWindow.IsVisible)
+        {
+            _bongoWindow.ShowBongo();
+        }
+
+        ClickThroughManager.Instance.ResumeHook();
+
+        _hasCompletedStartup = true;
+        if (!restored && _settings.AutoSaveProfile)
+        {
+            SaveAutoSaveProfile(force: true);
+        }
+
+        startupSw.Stop();
+        CrashLogger.Info(
+            $"Startup completed in {startupSw.ElapsedMilliseconds}ms. Characters={_instances.Count}, BongoEnabled={_settings.Bongo.IsEnabled}, {FormatDisplayTopologySummary()}",
+            "App.OnStartup");
 
         StartAutoSaveTimer();
     }
@@ -1360,6 +1379,10 @@ public partial class App : Application
         try
         {
             _isRestoringProfile = true;
+            _globalKeyboardHook?.Stop();
+            _globalMouseHook?.Stop();
+            ClickThroughManager.Instance.PauseHook();
+
             // Clear existing characters (replace mode)
             KickAllCharacters();
 
@@ -1379,6 +1402,15 @@ public partial class App : Application
         finally
         {
             _isRestoringProfile = false;
+            if (!IsAllHidden && _hasCompletedStartup)
+            {
+                ClickThroughManager.Instance.ResumeHook();
+                if (_settings.Bongo.IsEnabled && _bongoWindow != null && _bongoWindow.IsVisible)
+                {
+                    if (_globalKeyboardHook is { IsActive: false }) _globalKeyboardHook.Start();
+                    if (_globalMouseHook is { IsActive: false }) _globalMouseHook.Start();
+                }
+            }
             SaveAutoSaveProfile();
         }
 
@@ -1400,7 +1432,7 @@ public partial class App : Application
 
     public void SaveAutoSaveProfile(bool force = false)
     {
-        if (!_settings.AutoSaveProfile) return;
+        if (!_settings.AutoSaveProfile || !_hasCompletedStartup) return;
         if (!_isAutoSaveDirty && !force) return;
 
         try
@@ -1439,6 +1471,7 @@ public partial class App : Application
         string autoSavePath = SettingsManager.GetAutoSaveProfilePath();
         if (!File.Exists(autoSavePath))
         {
+            CrashLogger.Warn($"AutoSave profile not found at {autoSavePath} (IsManual={isManual}).", "App.AutoSave");
             if (isManual)
             {
                 if (EnableWindowsNotifications)
@@ -1478,6 +1511,7 @@ public partial class App : Application
 
         if (profile == null || (profile.Characters.Count == 0 && profile.BongoState == null))
         {
+            CrashLogger.Warn($"AutoSave profile is empty or invalid at {autoSavePath} (IsManual={isManual}).", "App.AutoSave");
             if (isManual)
             {
                 System.Windows.MessageBox.Show(
@@ -1502,6 +1536,10 @@ public partial class App : Application
         try
         {
             _isRestoringProfile = true;
+            _globalKeyboardHook?.Stop();
+            _globalMouseHook?.Stop();
+            ClickThroughManager.Instance.PauseHook();
+
             KickAllCharacters();
 
             double screenWidth = SystemParameters.PrimaryScreenWidth;
@@ -1520,6 +1558,15 @@ public partial class App : Application
         finally
         {
             _isRestoringProfile = false;
+            if (!IsAllHidden && _hasCompletedStartup)
+            {
+                ClickThroughManager.Instance.ResumeHook();
+                if (_settings.Bongo.IsEnabled && _bongoWindow != null && _bongoWindow.IsVisible)
+                {
+                    if (_globalKeyboardHook is { IsActive: false }) _globalKeyboardHook.Start();
+                    if (_globalMouseHook is { IsActive: false }) _globalMouseHook.Start();
+                }
+            }
             SaveAutoSaveProfile();
         }
 
@@ -1832,6 +1879,23 @@ public partial class App : Application
         SaveAutoSaveProfile(force: true);
     }
 
+    private static string FormatDisplayTopologySummary()
+    {
+        try
+        {
+            var screens = System.Windows.Forms.Screen.AllScreens;
+            double dipScale = CharacterWindow.GetDipScale();
+            double dpiPercent = dipScale > 0 ? Math.Round(100.0 / dipScale) : 100.0;
+            string monitors = string.Join(", ", screens.Select(s =>
+                $"{(s.Primary ? "*" : "")}{s.Bounds.Left},{s.Bounds.Top} {s.Bounds.Width}x{s.Bounds.Height}"));
+            return $"Displays={screens.Length} [{monitors}], SystemDpi={dpiPercent:0}%";
+        }
+        catch
+        {
+            return "Displays=Unknown";
+        }
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
         _isShuttingDown = true;
@@ -1844,6 +1908,10 @@ public partial class App : Application
         _resumeDelayTimer?.Stop();
         _resumeDelayTimer = null;
         SaveAutoSaveProfile(force: true);
+        if (_hasCompletedStartup && _settings.AutoSaveProfile)
+        {
+            CrashLogger.Info($"Exit autosave completed. Characters={_instances.Count}, HasBongo={_bongoWindow != null && _settings.Bongo.IsEnabled}", "App.AutoSave");
+        }
 
         try
         {

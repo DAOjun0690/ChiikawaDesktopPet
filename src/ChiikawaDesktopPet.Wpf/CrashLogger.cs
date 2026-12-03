@@ -94,7 +94,11 @@ public static class CrashLogger
         }
     }
 
-    public static void Info(string message, string context = "")
+    public static void Info(string message, string context = "") => WriteLine("INFO", message, context);
+
+    public static void Warn(string message, string context = "") => WriteLine("WARN", message, context);
+
+    private static void WriteLine(string level, string message, string context)
     {
         try
         {
@@ -102,9 +106,8 @@ public static class CrashLogger
             {
                 string logFile = GetLogFilePath();
                 RotateIfNeeded(logFile);
-                var sb = new StringBuilder();
-                sb.AppendLine($"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] [INFO] {(string.IsNullOrEmpty(context) ? "" : $"[{context}] ")}{message}");
-                File.AppendAllText(logFile, sb.ToString(), Encoding.UTF8);
+                string line = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] [{level}] {(string.IsNullOrEmpty(context) ? "" : $"[{context}] ")}{message}{Environment.NewLine}";
+                File.AppendAllText(logFile, line, Encoding.UTF8);
             }
         }
         catch

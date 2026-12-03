@@ -91,6 +91,10 @@ public sealed class ClickThroughManager
         using var curModule = curProcess.MainModule;
         IntPtr moduleHandle = NativeMethods.GetModuleHandle(curModule?.ModuleName);
         _hookHandle = NativeMethods.SetWindowsHookEx(NativeMethods.WH_MOUSE_LL, _hookProc, moduleHandle, 0);
+        if (_hookHandle == IntPtr.Zero)
+        {
+            CrashLogger.Warn($"SetWindowsHookEx(WH_MOUSE_LL) failed. Win32Error={Marshal.GetLastWin32Error()}", "ClickThroughManager");
+        }
     }
 
     private void UninstallHook()

@@ -32,6 +32,10 @@ public sealed class GlobalMouseHook : IDisposable
         IntPtr hMod = curModule != null ? NativeMethods.GetModuleHandle(curModule.ModuleName) : IntPtr.Zero;
 
         _hookId = NativeMethods.SetWindowsHookEx(NativeMethods.WH_MOUSE_LL, _hookProc, hMod, 0);
+        if (_hookId == IntPtr.Zero)
+        {
+            CrashLogger.Warn($"SetWindowsHookEx(WH_MOUSE_LL) failed. Win32Error={Marshal.GetLastWin32Error()}", "GlobalMouseHook");
+        }
     }
 
     public void Stop()

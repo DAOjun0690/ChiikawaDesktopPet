@@ -38,6 +38,7 @@ public partial class BongoWindow : Window, IClickThroughWindow
     private bool _isUpdatingBubbleLayout;
     private bool _isDragging;
     private bool _isRestoringTooltipAnchor;
+    private bool _isInitializing;
     private double _tooltipAnchorLeft = double.NaN;
     private double _tooltipAnchorTop = double.NaN;
     private double _lastBubbleHeight;
@@ -313,9 +314,17 @@ public partial class BongoWindow : Window, IClickThroughWindow
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         _hasBeenShown = true;
-        ApplyScale(_config.Scale);
-        ApplySkin(_config.CurrentSkinKey);
-        ApplyInitialPosition();
+        _isInitializing = true;
+        try
+        {
+            ApplyScale(_config.Scale);
+            ApplySkin(_config.CurrentSkinKey);
+            ApplyInitialPosition();
+        }
+        finally
+        {
+            _isInitializing = false;
+        }
 
         _keyboardHook.KeyDown -= OnGlobalKeyDown;
         _keyboardHook.KeyUp -= OnGlobalKeyUp;
@@ -436,7 +445,7 @@ public partial class BongoWindow : Window, IClickThroughWindow
         }
 
         RebuildContextMenu();
-        ProfileChanged?.Invoke();
+        if (!_isInitializing) ProfileChanged?.Invoke();
     }
 
     public void ApplyScale(double scale)
@@ -448,7 +457,7 @@ public partial class BongoWindow : Window, IClickThroughWindow
         WindowScaleTransform.ScaleY = effectiveScale;
         UpdateLayout();
         ClampToScreen();
-        ProfileChanged?.Invoke();
+        if (!_isInitializing) ProfileChanged?.Invoke();
     }
 
     private void OnGlobalMouseMove(int screenX, int screenY)
