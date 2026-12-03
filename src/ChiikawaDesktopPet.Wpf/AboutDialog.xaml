@@ -1,0 +1,142 @@
+<!-- src/ChiikawaDesktopPet.Wpf/AboutDialog.xaml -->
+<Window x:Class="ChiikawaDesktopPet.Wpf.AboutDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="關於 ChiikawaDesktopPet"
+        Width="410"
+        SizeToContent="Height"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        Topmost="True"
+        Background="#FAFAFA"
+        FontFamily="Microsoft JhengHei, Segoe UI, sans-serif"
+        WindowStyle="SingleBorderWindow">
+    <Window.Resources>
+        <Style TargetType="Button">
+            <Setter Property="Padding" Value="12,5" />
+            <Setter Property="Margin" Value="4,0" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+    </Window.Resources>
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <StackPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,14">
+            <Image x:Name="AppIconImage"
+                   Width="44"
+                   Height="44"
+                   Margin="0,0,12,0"
+                   RenderOptions.BitmapScalingMode="HighQuality"
+                   Visibility="Collapsed" />
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="ChiikawaDesktopPet"
+                           FontSize="16"
+                           FontWeight="Bold"
+                           Foreground="#222222" />
+                <TextBlock Text="吉伊卡哇桌面寵物"
+                           FontSize="12"
+                           Foreground="#666666"
+                           Margin="0,2,0,0" />
+            </StackPanel>
+        </StackPanel>
+
+        <!-- Version Details Card -->
+        <Border Grid.Row="1"
+                Background="#FFFFFF"
+                BorderBrush="#E2E2E2"
+                BorderThickness="1"
+                CornerRadius="6"
+                Padding="12"
+                Margin="0,0,0,12">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="72" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <TextBlock Grid.Row="0" Grid.Column="0"
+                           Text="版本"
+                           FontSize="12"
+                           Foreground="#777777"
+                           Margin="0,0,0,6" />
+                <TextBlock x:Name="VersionValueText"
+                           Grid.Row="0" Grid.Column="1"
+                           FontSize="12"
+                           FontWeight="SemiBold"
+                           Foreground="#222222"
+                           TextWrapping="Wrap"
+                           Margin="0,0,0,6" />
+
+                <TextBlock Grid.Row="1" Grid.Column="0"
+                           Text="發行類型"
+                           FontSize="12"
+                           Foreground="#777777"
+                           Margin="0,0,0,6" />
+                <TextBlock x:Name="PublishModeValueText"
+                           Grid.Row="1" Grid.Column="1"
+                           FontSize="12"
+                           Foreground="#333333"
+                           TextWrapping="Wrap"
+                           Margin="0,0,0,6" />
+
+                <TextBlock Grid.Row="2" Grid.Column="0"
+                           Text="執行環境"
+                           FontSize="12"
+                           Foreground="#777777" />
+                <TextBlock x:Name="RuntimeValueText"
+                           Grid.Row="2" Grid.Column="1"
+                           FontSize="12"
+                           Foreground="#333333"
+                           TextWrapping="Wrap" />
+            </Grid>
+        </Border>
+
+        <!-- Feedback Line -->
+        <TextBlock x:Name="FeedbackText"
+                   Grid.Row="2"
+                   FontSize="11"
+                   Foreground="#2E7D32"
+                   Margin="2,0,0,10"
+                   Visibility="Collapsed" />
+
+        <!-- Actions -->
+        <DockPanel Grid.Row="3" LastChildFill="False">
+            <Button x:Name="CopyButton"
+                    DockPanel.Dock="Left"
+                    Content="複製版本資訊"
+                    Background="#F0F0F0"
+                    Margin="0,0,4,0"
+                    Click="OnCopyClicked" />
+
+            <Button x:Name="CloseButton"
+                    DockPanel.Dock="Right"
+                    Content="關閉"
+                    IsCancel="True"
+                    IsDefault="True"
+                    Background="#4CAF50"
+                    Foreground="White"
+                    FontWeight="Bold"
+                    Margin="4,0,0,0"
+                    Click="OnCloseClicked" />
+
+            <Button x:Name="GitHubButton"
+                    DockPanel.Dock="Right"
+                    Content="前往 GitHub"
+                    Background="#ECECEC"
+                    Click="OnGitHubClicked" />
+        </DockPanel>
+    </Grid>
+</Window>

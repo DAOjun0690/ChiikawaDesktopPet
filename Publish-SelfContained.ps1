@@ -8,11 +8,15 @@
 
 .PARAMETER OutputDir
     發布輸出目錄，預設為專案根目錄下的 publish-standalone 資料夾。
+
+.PARAMETER Version
+    發布版本號（CalVer 格式，如 2026.12.03 或 2026.12.03.1），預設自動代入當天日期。
 #>
 
 [CmdletBinding()]
 param (
-    [string]$OutputDir = ""
+    [string]$OutputDir = "",
+    [string]$Version = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -24,6 +28,10 @@ if ([string]::IsNullOrWhiteSpace($OutputDir)) {
     $OutputDir = Join-Path $repoRoot "publish-standalone"
 }
 
+if ([string]::IsNullOrWhiteSpace($Version)) {
+    $Version = Get-Date -Format "yyyy.MM.dd"
+}
+
 if (-not (Test-Path $projectPath)) {
     Write-Error "找不到專案檔：$projectPath"
     exit 1
@@ -31,6 +39,7 @@ if (-not (Test-Path $projectPath)) {
 
 Write-Host "==================================================" -ForegroundColor Cyan
 Write-Host "發布模式：自包含獨立版（內含 .NET Runtime）" -ForegroundColor Cyan
+Write-Host "發布版本：v$Version" -ForegroundColor White
 Write-Host "輸出目錄：$OutputDir" -ForegroundColor Gray
 Write-Host "==================================================" -ForegroundColor Cyan
 
@@ -43,6 +52,8 @@ dotnet publish $projectPath `
     -c Release `
     -r win-x64 `
     --self-contained true `
+    -p:Version=$Version `
+    -p:PublishMode=Self-Contained `
     -p:PublishSingleFile=true `
     -p:IncludeNativeLibrariesForSelfExtract=true `
     -p:DebugType=none `
@@ -58,6 +69,6 @@ $totalBytes = (Get-ChildItem -Path $OutputDir -Recurse -File | Measure-Object -P
 $totalMb = [Math]::Round($totalBytes / 1MB, 2)
 
 Write-Host ""
-Write-Host "✔ 自包含獨立版發布完成！" -ForegroundColor Green
+Write-Host "✔ 自包含獨立版發布完成！（v$Version）" -ForegroundColor Green
 Write-Host "輸出位置：$OutputDir" -ForegroundColor White
 Write-Host "資料夾總大小：$totalMb MB" -ForegroundColor White

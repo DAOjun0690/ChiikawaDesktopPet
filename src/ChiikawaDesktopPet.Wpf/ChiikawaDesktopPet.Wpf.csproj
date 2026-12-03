@@ -7,9 +7,16 @@
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
     <ApplicationIcon>app.ico</ApplicationIcon>
+    <Version>2026.12.03</Version>
+    <PublishMode Condition="'$(PublishMode)' == '' and '$(SelfContained)' == 'true'">Self-Contained</PublishMode>
+    <PublishMode Condition="'$(PublishMode)' == '' and '$(SelfContained)' == 'false'">Framework-Dependent</PublishMode>
+    <PublishMode Condition="'$(PublishMode)' == ''">Development</PublishMode>
     <EnableCompressionInSingleFile Condition="'$(SelfContained)' == 'true'">true</EnableCompressionInSingleFile>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="PublishMode" Value="$(PublishMode)" />
+  </ItemGroup>
   <ItemGroup>
     <Content Include="..\..\assets\app.ico">
       <Link>assets\app.ico</Link>

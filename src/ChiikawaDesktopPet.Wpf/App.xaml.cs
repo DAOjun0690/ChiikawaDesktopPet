@@ -332,6 +332,7 @@ public partial class App : Application
     private MenuItem? _clickThroughBongoItem;
     private MenuItem? _bongoSkinsMenu;
     private BongoWindow? _bongoWindow;
+    private AboutDialog? _aboutDialog;
     private GlobalKeyboardHook? _globalKeyboardHook;
     private GlobalMouseHook? _globalMouseHook;
     private BongoSkinManager? _bongoSkinManager;
@@ -357,7 +358,7 @@ public partial class App : Application
         _startupTime = DateTime.Now;
         base.OnStartup(e);
         SetupGlobalExceptionHandling();
-        CrashLogger.Info($"App started. PID: {Environment.ProcessId}, OS: {Environment.OSVersion}, DotNet: {Environment.Version}, Args: {string.Join(" ", e.Args)}", "App.OnStartup");
+        CrashLogger.Info($"App started. Version: {AppVersionInfo.Current.FormatLogSummary()}, PID: {Environment.ProcessId}, OS: {Environment.OSVersion}, DotNet: {Environment.Version}, Args: {string.Join(" ", e.Args)}", "App.OnStartup");
 
         _settings = SettingsManager.Load();
         if (_settings.SoftwareRendering)
@@ -638,6 +639,10 @@ public partial class App : Application
 
         _trayContextMenu.Items.Add(new ToolStripSeparator());
 
+        var aboutItem = new MenuItem(AppVersionInfo.Current.TrayMenuLabel);
+        aboutItem.Click += (_, _) => ShowAboutDialog();
+        _trayContextMenu.Items.Add(aboutItem);
+
         var exitItem = new MenuItem("結束程式");
         exitItem.Click += (_, _) => Shutdown();
         _trayContextMenu.Items.Add(exitItem);
@@ -674,7 +679,7 @@ public partial class App : Application
             Icon = trayIcon,
             Visible = true,
             ContextMenuStrip = _trayContextMenu,
-            Text = "ChiikawaDesktopPet"
+            Text = AppVersionInfo.Current.TrayTooltipText
         };
         _trayIcon.DoubleClick += (_, _) =>
         {
@@ -1858,8 +1863,29 @@ public partial class App : Application
         _globalMouseHook?.Dispose();
         _globalMouseHook = null;
 
+        _aboutDialog?.Close();
+        _aboutDialog = null;
+
         _trayIcon?.Dispose();
         base.OnExit(e);
+    }
+
+    private void ShowAboutDialog()
+    {
+        if (_aboutDialog != null)
+        {
+            if (_aboutDialog.WindowState == WindowState.Minimized)
+            {
+                _aboutDialog.WindowState = WindowState.Normal;
+            }
+            _aboutDialog.Activate();
+            return;
+        }
+
+        _aboutDialog = new AboutDialog(AppVersionInfo.Current);
+        _aboutDialog.Closed += (_, _) => _aboutDialog = null;
+        _aboutDialog.Show();
+        _aboutDialog.Activate();
     }
 
 }
