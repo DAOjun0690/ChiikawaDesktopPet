@@ -653,4 +653,51 @@ public class BongoWindowIntegrationTests
         thread.Join();
         Assert.Null(failure);
     }
+
+    [Fact]
+    public void BongoWindow_StateMutations_RaiseProfileChanged()
+    {
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var config = new BongoConfig
+                {
+                    IsEnabled = true,
+                    CurrentSkinKey = "chiikawa",
+                    Scale = 1.0,
+                    IsLocked = false
+                };
+                var skinManager = new BongoSkinManager();
+                using var keyboardHook = new GlobalKeyboardHook();
+                using var mouseHook = new GlobalMouseHook();
+                var window = new BongoWindow(config, skinManager, keyboardHook, mouseHook);
+                int profileChangedCount = 0;
+                window.ProfileChanged += () => profileChangedCount++;
+
+                window.ApplySkin("chesthair_monkey");
+                Assert.Equal(1, profileChangedCount);
+
+                window.ApplyScale(1.25);
+                Assert.Equal(2, profileChangedCount);
+
+                window.SetLocked(true);
+                Assert.Equal(3, profileChangedCount);
+
+                window.ResetPosition();
+                Assert.Equal(4, profileChangedCount);
+
+                window.Close();
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        Assert.Null(failure);
+    }
 }

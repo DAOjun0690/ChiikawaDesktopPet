@@ -421,6 +421,7 @@ public partial class BongoWindow : Window, IClickThroughWindow
         }
 
         RebuildContextMenu();
+        ProfileChanged?.Invoke();
     }
 
     public void ApplyScale(double scale)
@@ -432,6 +433,7 @@ public partial class BongoWindow : Window, IClickThroughWindow
         WindowScaleTransform.ScaleY = effectiveScale;
         UpdateLayout();
         ClampToScreen();
+        ProfileChanged?.Invoke();
     }
 
     private void OnGlobalMouseMove(int screenX, int screenY)
@@ -930,6 +932,15 @@ public partial class BongoWindow : Window, IClickThroughWindow
         {
             ShowSpeechBubble(3500);
         }
+        else
+        {
+            if (double.IsFinite(Left) && double.IsFinite(Top))
+            {
+                _config.PositionX = Left;
+                _config.PositionY = Top;
+            }
+            ProfileChanged?.Invoke();
+        }
     }
 
     private void OnLocationChanged(object? sender, EventArgs e)
@@ -987,6 +998,7 @@ public partial class BongoWindow : Window, IClickThroughWindow
     {
         _config.IsLocked = isLocked;
         RebuildContextMenu();
+        ProfileChanged?.Invoke();
     }
 
     public void SetClickThrough(bool clickThrough)
@@ -1019,6 +1031,7 @@ public partial class BongoWindow : Window, IClickThroughWindow
         _config.PositionX = -1;
         _config.PositionY = -1;
         ApplyInitialPosition();
+        ProfileChanged?.Invoke();
     }
 
     private void ResetInteractionState()

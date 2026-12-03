@@ -178,6 +178,47 @@ public static class SettingsManager
         }
     }
 
+    internal static void WriteAllTextAtomically(string path, string content)
+    {
+        string fullPath = Path.GetFullPath(path);
+        string? dir = Path.GetDirectoryName(fullPath);
+        if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+        {
+            Directory.CreateDirectory(dir);
+        }
+
+        string tempDir = string.IsNullOrEmpty(dir) ? Environment.CurrentDirectory : dir;
+        string tempPath = Path.Combine(tempDir, $".{Path.GetFileName(fullPath)}.{Guid.NewGuid():N}.tmp");
+
+        try
+        {
+            using (var fs = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            using (var writer = new StreamWriter(fs, Utf8NoBom))
+            {
+                writer.Write(content);
+                writer.Flush();
+                fs.Flush(flushToDisk: true);
+            }
+
+            File.Move(tempPath, fullPath, overwrite: true);
+        }
+        catch
+        {
+            try
+            {
+                if (File.Exists(tempPath))
+                {
+                    File.Delete(tempPath);
+                }
+            }
+            catch
+            {
+                // Ignore temp cleanup failure
+            }
+            throw;
+        }
+    }
+
     public static void Save(AppSettings settings, string? customPath = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
@@ -186,13 +227,8 @@ public static class SettingsManager
         {
             lock (FileLock)
             {
-                string? dir = Path.GetDirectoryName(path);
-                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
-                {
-                    Directory.CreateDirectory(dir);
-                }
                 string json = JsonSerializer.Serialize(settings, ConfigJsonContext.Default.AppSettings);
-                File.WriteAllText(path, json);
+                WriteAllTextAtomically(path, json);
             }
         }
         catch

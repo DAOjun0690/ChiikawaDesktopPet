@@ -227,4 +227,29 @@ public class SettingsManagerTests
             }
         }
     }
+
+    [Fact]
+    public void Save_AtomicWrite_OverwritesExistingAndLeavesNoTempFiles()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"yaha_settings_atomic_{Guid.NewGuid():N}");
+        string tempFile = Path.Combine(tempDir, "settings.json");
+
+        try
+        {
+            SettingsManager.Save(new AppSettings { AutoSaveProfile = true, SoftwareRendering = false }, tempFile);
+            SettingsManager.Save(new AppSettings { AutoSaveProfile = false, SoftwareRendering = true }, tempFile);
+
+            var loaded = SettingsManager.Load(tempFile);
+            Assert.False(loaded.AutoSaveProfile);
+            Assert.True(loaded.SoftwareRendering);
+            Assert.Empty(Directory.GetFiles(tempDir, "*.tmp"));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
 }

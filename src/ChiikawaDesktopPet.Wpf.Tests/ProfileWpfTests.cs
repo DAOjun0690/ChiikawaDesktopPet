@@ -166,6 +166,32 @@ public class ProfileWpfTests
     }
 
     [Fact]
+    public void CharacterWindow_ToggleBubbleCheckbox_UpdatesTextAndRaisesProfileChanged()
+    {
+        RunInSta(() =>
+        {
+            var window = new CharacterWindow("chiikawa", 1);
+            window.SetCustomText("- [ ] 買牛奶\n- [ ] 寫測試");
+
+            int eventCount = 0;
+            window.ProfileChanged += () => eventCount++;
+
+            var toggleMethod = typeof(CharacterWindow).GetMethod(
+                "OnBubbleCheckboxToggled",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            Assert.NotNull(toggleMethod);
+
+            toggleMethod.Invoke(window, new object[] { 0 });
+
+            Assert.Equal(1, eventCount);
+            var item = window.ToProfileItem();
+            Assert.Equal("- [x] 買牛奶\n- [ ] 寫測試", item.DialogueText);
+
+            window.Close();
+        });
+    }
+
+    [Fact]
     public void CharacterWindow_ToProfileItem_WithFinitePosition_CapturesPositionAndMonitor()
     {
         RunInSta(() =>

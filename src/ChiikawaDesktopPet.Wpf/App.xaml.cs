@@ -453,6 +453,7 @@ public partial class App : Application
         };
         _bongoWindow.ProfileChanged += () =>
         {
+            if (_isRestoringProfile) return;
             SettingsManager.Save(_settings);
             ScheduleAutoSave();
         };

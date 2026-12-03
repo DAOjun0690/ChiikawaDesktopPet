@@ -948,6 +948,7 @@ public partial class CharacterWindow : Window, IClickThroughWindow
         {
             _customText = newText;
             UpdateBubbleContent();
+            ProfileChanged?.Invoke();
         }
     }
 

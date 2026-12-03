@@ -243,4 +243,41 @@ public class ProfileManagerTests
         Assert.Null(restored.Characters[0].MonitorDeviceName);
         Assert.Null(restored.Characters[0].MonitorRelativeX);
     }
+
+    [Fact]
+    public void SaveToFile_AtomicWrite_OverwritesExistingAndLeavesNoTempFiles()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"yaha_profile_atomic_{Guid.NewGuid():N}");
+        string filePath = Path.Combine(tempDir, "autosave_profile.json");
+
+        try
+        {
+            var first = new PetProfile
+            {
+                Version = 1,
+                Characters = [new CharacterProfileItem { CharacterName = "chiikawa", DialogueText = "- [ ] 項目一" }]
+            };
+            ProfileManager.SaveToFile(filePath, first);
+
+            var second = new PetProfile
+            {
+                Version = 1,
+                Characters = [new CharacterProfileItem { CharacterName = "chiikawa", DialogueText = "- [x] 項目一" }]
+            };
+            ProfileManager.SaveToFile(filePath, second);
+
+            var loaded = ProfileManager.LoadFromFile(filePath);
+            Assert.NotNull(loaded);
+            Assert.Single(loaded.Characters);
+            Assert.Equal("- [x] 項目一", loaded.Characters[0].DialogueText);
+            Assert.Empty(Directory.GetFiles(tempDir, "*.tmp"));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
 }
