@@ -13,11 +13,6 @@ public partial class AboutDialog : Window
     private readonly AppVersionInfo _versionInfo;
     private readonly DispatcherTimer _feedbackTimer;
 
-    public AboutDialog()
-        : this(AppVersionInfo.Current)
-    {
-    }
-
     public AboutDialog(AppVersionInfo versionInfo)
     {
         InitializeComponent();
@@ -104,9 +99,7 @@ public partial class AboutDialog : Window
     private void ShowFeedback(string message, bool isError = false)
     {
         FeedbackText.Text = message;
-        FeedbackText.Foreground = isError
-            ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xC6, 0x28, 0x28))
-            : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x2E, 0x7D, 0x32));
+        FeedbackText.Foreground = isError ? System.Windows.Media.Brushes.Firebrick : System.Windows.Media.Brushes.ForestGreen;
         FeedbackText.Visibility = Visibility.Visible;
         _feedbackTimer.Stop();
         _feedbackTimer.Start();

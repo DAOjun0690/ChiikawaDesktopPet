@@ -1,6 +1,7 @@
 // src/ChiikawaDesktopPet.Core/PetPositionResolver.cs
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace ChiikawaDesktopPet.Core;
 
@@ -13,7 +14,6 @@ public readonly record struct MonitorWorkArea(
     double Bottom)
 {
     public double Width => Math.Max(0.0, Right - Left);
-    public double Height => Math.Max(0.0, Bottom - Top);
 }
 
 public readonly record struct ResolvedPetPosition(
@@ -62,48 +62,17 @@ public static class PetPositionResolver
         double safeWidth = Math.Max(0.0, petWidth);
         double safeHeight = Math.Max(0.0, petHeight);
 
-        MonitorWorkArea targetMonitor = default;
-        bool matchedByName = false;
-        bool matchedMonitor = false;
-
-        if (hasMonitorName)
-        {
-            for (int i = 0; i < monitors.Count; i++)
-            {
-                if (string.Equals(monitors[i].DeviceName, profile.MonitorDeviceName, StringComparison.OrdinalIgnoreCase))
-                {
-                    targetMonitor = monitors[i];
-                    matchedByName = true;
-                    matchedMonitor = true;
-                    break;
-                }
-            }
-        }
-        else if (hasPositionX)
-        {
-            for (int i = 0; i < monitors.Count; i++)
-            {
-                if (profile.PositionX!.Value >= monitors[i].Left && profile.PositionX.Value < monitors[i].Right)
-                {
-                    targetMonitor = monitors[i];
-                    matchedMonitor = true;
-                    break;
-                }
-            }
-        }
-
-        if (!matchedMonitor)
-        {
-            targetMonitor = monitors[0];
-            for (int i = 0; i < monitors.Count; i++)
-            {
-                if (monitors[i].IsPrimary)
-                {
-                    targetMonitor = monitors[i];
-                    break;
-                }
-            }
-        }
+        MonitorWorkArea? byName = hasMonitorName
+            ? monitors.Cast<MonitorWorkArea?>().FirstOrDefault(m => string.Equals(m!.Value.DeviceName, profile.MonitorDeviceName, StringComparison.OrdinalIgnoreCase))
+            : null;
+        MonitorWorkArea? byPosition = !hasMonitorName && hasPositionX
+            ? monitors.Cast<MonitorWorkArea?>().FirstOrDefault(m => profile.PositionX!.Value >= m!.Value.Left && profile.PositionX.Value < m.Value.Right)
+            : null;
+        bool matchedByName = byName.HasValue;
+        MonitorWorkArea targetMonitor = byName
+            ?? byPosition
+            ?? monitors.Cast<MonitorWorkArea?>().FirstOrDefault(m => m!.Value.IsPrimary)
+            ?? monitors[0];
 
         double minX = targetMonitor.Left;
         double maxX = Math.Max(minX, targetMonitor.Right - safeWidth);

@@ -15,13 +15,10 @@ public sealed record AppVersionInfo(
 {
     public const string AppName = "ChiikawaDesktopPet";
     public const string ReleasesUrl = "https://github.com/DAOjun0690/ChiikawaDesktopPet/releases";
-    public const string RepositoryUrl = "https://github.com/DAOjun0690/ChiikawaDesktopPet";
     private const int ShortCommitHashLength = 7;
     private const int MaxNotifyIconTooltipLength = 63;
 
-    private static readonly Lazy<AppVersionInfo> CurrentLazy = new(() => FromAssembly(typeof(App).Assembly));
-
-    public static AppVersionInfo Current => CurrentLazy.Value;
+    public static AppVersionInfo Current { get; } = FromAssembly(typeof(App).Assembly);
 
     public string DisplayVersion => $"v{Version}";
 
@@ -41,16 +38,10 @@ public sealed record AppVersionInfo(
 
     public string TrayMenuLabel => $"關於 / 版本 ({DisplayVersion})";
 
-    public string TrayTooltipText
-    {
-        get
-        {
-            string full = $"{AppName} {DisplayVersion}";
-            return full.Length <= MaxNotifyIconTooltipLength
-                ? full
-                : full[..MaxNotifyIconTooltipLength];
-        }
-    }
+    public string TrayTooltipText =>
+        $"{AppName} {DisplayVersion}" is { Length: > MaxNotifyIconTooltipLength } full
+            ? full[..MaxNotifyIconTooltipLength]
+            : $"{AppName} {DisplayVersion}";
 
     public string FormatLogSummary() => $"{FullDisplayVersion} [{PublishMode}]";
 
@@ -102,10 +93,7 @@ public sealed record AppVersionInfo(
             string versionPart = plusIndex >= 0 ? trimmed[..plusIndex].Trim() : trimmed;
             string metadataPart = plusIndex >= 0 ? trimmed[(plusIndex + 1)..].Trim() : string.Empty;
 
-            if (versionPart.StartsWith('v') || versionPart.StartsWith('V'))
-            {
-                versionPart = versionPart[1..].Trim();
-            }
+            versionPart = versionPart.TrimStart('v', 'V').Trim();
 
             if (!string.IsNullOrWhiteSpace(versionPart))
             {

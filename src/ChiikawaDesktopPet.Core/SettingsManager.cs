@@ -182,7 +182,7 @@ public static class SettingsManager
     {
         string fullPath = Path.GetFullPath(path);
         string? dir = Path.GetDirectoryName(fullPath);
-        if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+        if (!string.IsNullOrEmpty(dir))
         {
             Directory.CreateDirectory(dir);
         }
