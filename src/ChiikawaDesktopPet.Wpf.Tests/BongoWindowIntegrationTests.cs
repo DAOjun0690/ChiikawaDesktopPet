@@ -700,4 +700,161 @@ public class BongoWindowIntegrationTests
         thread.Join();
         Assert.Null(failure);
     }
+
+    [Fact]
+    public void BongoWindow_RefreshVisualSurface_RestoresAutoSizeToContent_WhenLockedManual()
+    {
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var config = new BongoConfig { IsEnabled = true, CurrentSkinKey = "chesthair_monkey" };
+                var skinManager = new BongoSkinManager();
+                using var keyboardHook = new GlobalKeyboardHook();
+                using var mouseHook = new GlobalMouseHook();
+                var window = new BongoWindow(config, skinManager, keyboardHook, mouseHook);
+
+                window.ShowBongo();
+                window.UpdateLayout();
+
+                // Simulate OS/DPI display change locking SizeToContent to Manual with fixed dimensions
+                window.SizeToContent = SizeToContent.Manual;
+                window.Width = 100;
+                window.Height = 80;
+
+                window.RefreshVisualSurface(clamp: true);
+
+                Assert.Equal(SizeToContent.WidthAndHeight, window.SizeToContent);
+                Assert.True(window.ActualWidth > 100);
+                Assert.True(window.ActualHeight > 80);
+
+                // Showing bubble must expand window height rather than overlapping pet & bubble
+                window.SetCustomText("測試留言板內容", showPreview: true);
+                window.UpdateLayout();
+                var bubbleTopLeft = window.BubbleContainer.TranslatePoint(new System.Windows.Point(0, 0), window.RootContainer);
+                var petTopLeft = window.PetVisualContainer.TranslatePoint(new System.Windows.Point(0, 0), window.RootContainer);
+                Assert.True(
+                    petTopLeft.Y >= bubbleTopLeft.Y + window.BubbleContainer.ActualHeight - 0.5,
+                    $"Pet overlapped bubble! bubbleBottom={bubbleTopLeft.Y + window.BubbleContainer.ActualHeight}, petTop={petTopLeft.Y}");
+
+                window.Close();
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        Assert.Null(failure);
+    }
+
+    [Fact]
+    public void BongoWindow_RestoreWithAlwaysShowBubble_PreservesSavedWindowTopWithoutDoubleUpwardShift()
+    {
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var workArea = SystemParameters.WorkArea;
+                double savedLeft = workArea.Left + 220;
+                double savedTop = workArea.Top + 260;
+
+                var config = new BongoConfig
+                {
+                    IsEnabled = true,
+                    CurrentSkinKey = "chesthair_monkey",
+                    PositionX = savedLeft,
+                    PositionY = savedTop,
+                    AlwaysShowBubble = true,
+                    DialogueText = "常駐待辦事項\n- [ ] 測試還原不飄移"
+                };
+
+                var skinManager = new BongoSkinManager();
+                using var keyboardHook = new GlobalKeyboardHook();
+                using var mouseHook = new GlobalMouseHook();
+                var window = new BongoWindow(config, skinManager, keyboardHook, mouseHook);
+
+                window.ShowBongo();
+                window.UpdateLayout();
+
+                Assert.True(window.IsBubbleVisible);
+                Assert.True(
+                    Math.Abs(window.Top - savedTop) < 0.5,
+                    $"Restored BongoWindow shifted upward! savedTop={savedTop}, actualTop={window.Top}");
+
+                window.Close();
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        Assert.Null(failure);
+    }
+
+    [Fact]
+    public void BongoWindow_ApplyDialogueProfile_PreserveWindowTop_DoesNotShiftUpward()
+    {
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var workArea = SystemParameters.WorkArea;
+                double savedTop = workArea.Top + 280;
+
+                var config = new BongoConfig
+                {
+                    IsEnabled = true,
+                    CurrentSkinKey = "chesthair_monkey",
+                    AlwaysShowBubble = false
+                };
+
+                var skinManager = new BongoSkinManager();
+                using var keyboardHook = new GlobalKeyboardHook();
+                using var mouseHook = new GlobalMouseHook();
+                var window = new BongoWindow(config, skinManager, keyboardHook, mouseHook);
+
+                window.ShowBongo();
+                window.Left = workArea.Left + 240;
+                window.Top = savedTop;
+                window.UpdateLayout();
+
+                var state = new BongoProfileState
+                {
+                    IsEnabled = true,
+                    SkinKey = "chesthair_monkey",
+                    PositionX = workArea.Left + 240,
+                    PositionY = savedTop,
+                    AlwaysShowBubble = true,
+                    DialogueText = "還原測試文字"
+                };
+
+                window.ApplyDialogueProfile(state, preserveWindowTop: true);
+                window.UpdateLayout();
+
+                Assert.True(window.IsBubbleVisible);
+                Assert.True(
+                    Math.Abs(window.Top - savedTop) < 0.5,
+                    $"ApplyDialogueProfile with preserveWindowTop shifted Top! expected={savedTop}, actual={window.Top}");
+
+                window.Close();
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        Assert.Null(failure);
+    }
 }

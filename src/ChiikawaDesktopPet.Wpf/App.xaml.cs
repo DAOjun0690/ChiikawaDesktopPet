@@ -346,6 +346,7 @@ public partial class App : Application
     private bool _isRestoringProfile;
     private bool _isAutoSaveDirty;
     private bool _isSystemSuspended;
+    private bool _bongoNeedsRecreateAfterHidden;
     private IntPtr _displayPowerNotifyHandle = IntPtr.Zero;
     private string? _pendingRecoveryReason;
     private System.Windows.Threading.DispatcherTimer? _autoSaveTimer;
@@ -433,35 +434,7 @@ public partial class App : Application
         _bongoSkinManager = new BongoSkinManager();
         _globalKeyboardHook = new GlobalKeyboardHook();
         _globalMouseHook = new GlobalMouseHook();
-        _bongoWindow = new BongoWindow(_settings.Bongo, _bongoSkinManager, _globalKeyboardHook, _globalMouseHook);
-
-        _bongoWindow.VisibilityChanged += () =>
-        {
-            if (_toggleBongoItem != null)
-            {
-                _toggleBongoItem.Checked = _settings.Bongo.IsEnabled;
-            }
-        };
-        _bongoWindow.ClickThroughChanged += (ct) =>
-        {
-            if (_clickThroughBongoItem != null)
-            {
-                _clickThroughBongoItem.Checked = ct;
-            }
-            _settings.Bongo.ClickThrough = ct;
-            SettingsManager.Save(_settings);
-            ScheduleAutoSave();
-        };
-        _bongoWindow.ProfileChanged += () =>
-        {
-            if (_isRestoringProfile) return;
-            SettingsManager.Save(_settings);
-            ScheduleAutoSave();
-        };
-        _bongoWindow.BananaStatsChanged += () =>
-        {
-            SettingsManager.Save(_settings);
-        };
+        _bongoWindow = CreateBongoWindow();
         if (_settings.Bongo.IsEnabled)
         {
             _bongoWindow.ShowBongo();
@@ -1031,10 +1004,82 @@ public partial class App : Application
         _toggleAllClickThroughItem.Text = GetToggleAllClickThroughDisplayName(allEnabled);
     }
 
+    private BongoWindow CreateBongoWindow()
+    {
+        var window = new BongoWindow(_settings.Bongo, _bongoSkinManager!, _globalKeyboardHook!, _globalMouseHook!);
+
+        window.VisibilityChanged += () =>
+        {
+            if (_toggleBongoItem != null)
+            {
+                _toggleBongoItem.Checked = _settings.Bongo.IsEnabled;
+            }
+        };
+        window.ClickThroughChanged += (ct) =>
+        {
+            if (_clickThroughBongoItem != null)
+            {
+                _clickThroughBongoItem.Checked = ct;
+            }
+            _settings.Bongo.ClickThrough = ct;
+            SettingsManager.Save(_settings);
+            ScheduleAutoSave();
+        };
+        window.ProfileChanged += () =>
+        {
+            if (_isRestoringProfile) return;
+            SettingsManager.Save(_settings);
+            ScheduleAutoSave();
+        };
+        window.BananaStatsChanged += () =>
+        {
+            SettingsManager.Save(_settings);
+        };
+
+        return window;
+    }
+
+    internal void RecreateBongoWindow(string reason)
+    {
+        if (_bongoSkinManager == null || _globalKeyboardHook == null || _globalMouseHook == null)
+        {
+            return;
+        }
+
+        if (_bongoWindow != null)
+        {
+            CrashLogger.Info($"Recreating BongoWindow ({reason}). Previous: {_bongoWindow.FormatDiagnosticState()}", "App.BongoLifecycle");
+            var oldWindow = _bongoWindow;
+            _bongoWindow = null;
+            try
+            {
+                oldWindow.Close();
+            }
+            catch (Exception ex)
+            {
+                CrashLogger.Log(ex, "App.RecreateBongoWindow.Close");
+            }
+        }
+        else
+        {
+            CrashLogger.Info($"Creating BongoWindow ({reason}).", "App.BongoLifecycle");
+        }
+
+        _bongoNeedsRecreateAfterHidden = false;
+        _bongoWindow = CreateBongoWindow();
+        if (_bongoSkinsMenu != null)
+        {
+            PopulateBongoSkinsMenu(_bongoSkinsMenu);
+        }
+    }
+
     public void HideAllCharacters()
     {
         if (IsAllHidden) return;
         IsAllHidden = true;
+        _bongoNeedsRecreateAfterHidden = false;
+
+        CrashLogger.Info($"HideAllCharacters invoked. Characters={_instances.Count}, Bongo=({_bongoWindow?.FormatDiagnosticState() ?? "null"})", "App.BossKey");
 
         InteractionCoordinator.Instance.PauseScanning();
         ClickThroughManager.Instance.PauseHook();
@@ -1056,10 +1101,19 @@ public partial class App : Application
         }
     }
 
-    public void UnhideAllCharacters()
+    public void UnhideAllCharacters() => UnhideAllCharacters(skipBongoResume: false);
+
+    private void UnhideAllCharacters(bool skipBongoResume)
     {
         if (!IsAllHidden) return;
         IsAllHidden = false;
+
+        bool shouldRecreateBongo = _bongoNeedsRecreateAfterHidden;
+        _bongoNeedsRecreateAfterHidden = false;
+
+        CrashLogger.Info(
+            $"UnhideAllCharacters invoked. SkipBongoResume={skipBongoResume}, NeedsRecreate={shouldRecreateBongo}, Bongo=({_bongoWindow?.FormatDiagnosticState() ?? "null"})",
+            "App.BossKey");
 
         if (_trayContextMenu != null && _unsealMenuItem != null && _unsealSeparator != null)
         {
@@ -1072,7 +1126,18 @@ public partial class App : Application
             instance.Window.ShowPet();
         }
 
-        _bongoWindow?.ResumeFromBossKey();
+        if (!skipBongoResume)
+        {
+            if (shouldRecreateBongo && _settings.Bongo.IsEnabled)
+            {
+                RecreateBongoWindow("UnhideAfterSuspendOrDisplayChange");
+                _bongoWindow?.ShowBongo();
+            }
+            else
+            {
+                _bongoWindow?.ResumeFromBossKey();
+            }
+        }
 
         ClickThroughManager.Instance.ResumeHook();
         InteractionCoordinator.Instance.ResumeScanning();
@@ -1130,26 +1195,25 @@ public partial class App : Application
 
     private void RestoreBongoProfile(BongoProfileState? bongoState)
     {
-        if (bongoState == null || _bongoWindow == null) return;
+        if (bongoState == null) return;
 
         _settings.Bongo.IsEnabled = bongoState.IsEnabled;
         _settings.Bongo.CurrentSkinKey = bongoState.SkinKey;
-        _settings.Bongo.Scale = bongoState.Scale;
-        _settings.Bongo.PositionX = bongoState.PositionX;
-        _settings.Bongo.PositionY = bongoState.PositionY;
+        _settings.Bongo.Scale = double.IsFinite(bongoState.Scale) ? Math.Clamp(bongoState.Scale, 0.2, 4.0) : 1.0;
+        _settings.Bongo.PositionX = double.IsFinite(bongoState.PositionX) ? bongoState.PositionX : -1;
+        _settings.Bongo.PositionY = double.IsFinite(bongoState.PositionY) ? bongoState.PositionY : -1;
         _settings.Bongo.IsLocked = bongoState.IsLocked;
         _settings.Bongo.ClickThrough = bongoState.ClickThrough;
+        _settings.Bongo.DialogueText = string.IsNullOrWhiteSpace(bongoState.DialogueText) ? null : bongoState.DialogueText.Trim();
+        _settings.Bongo.DialogueAlignment = string.IsNullOrWhiteSpace(bongoState.DialogueAlignment) ? "Center" : bongoState.DialogueAlignment;
+        _settings.Bongo.DialogueFontSize = bongoState.DialogueFontSize > 0 ? Math.Clamp(bongoState.DialogueFontSize, 9.0, 36.0) : 13.0;
+        _settings.Bongo.DialogueImageMaxWidth = bongoState.DialogueImageMaxWidth > 0 ? bongoState.DialogueImageMaxWidth : 260.0;
+        _settings.Bongo.DialogueImageMaxHeight = bongoState.DialogueImageMaxHeight > 0 ? bongoState.DialogueImageMaxHeight : 200.0;
+        _settings.Bongo.AlwaysShowBubble = bongoState.AlwaysShowBubble;
 
-        _bongoWindow.ApplyScale(_settings.Bongo.Scale);
-        _bongoWindow.ApplySkin(_settings.Bongo.CurrentSkinKey);
-        if (!(_settings.Bongo.PositionX == -1 && _settings.Bongo.PositionY == -1))
-        {
-            _bongoWindow.Left = _settings.Bongo.PositionX;
-            _bongoWindow.Top = _settings.Bongo.PositionY;
-        }
-        _bongoWindow.SetLocked(_settings.Bongo.IsLocked);
-        _bongoWindow.SetClickThrough(_settings.Bongo.ClickThrough);
-        _bongoWindow.ApplyDialogueProfile(bongoState);
+        // ponytail: always recreate BongoWindow on profile restore; in-place fallback had no callers
+        RecreateBongoWindow("RestoreBongoProfile");
+        if (_bongoWindow == null) return;
 
         if (_settings.Bongo.IsEnabled)
         {
@@ -1167,6 +1231,10 @@ public partial class App : Application
         if (_clickThroughBongoItem != null)
         {
             _clickThroughBongoItem.Checked = _settings.Bongo.ClickThrough;
+        }
+        if (_bongoSkinsMenu != null)
+        {
+            PopulateBongoSkinsMenu(_bongoSkinsMenu);
         }
     }
 
@@ -1286,7 +1354,7 @@ public partial class App : Application
 
         if (IsAllHidden)
         {
-            UnhideAllCharacters();
+            UnhideAllCharacters(skipBongoResume: profile.BongoState != null);
         }
 
         try
@@ -1421,9 +1489,14 @@ public partial class App : Application
             return false;
         }
 
+        bool wasAllHidden = IsAllHidden;
+        CrashLogger.Info(
+            $"RestoreAutoSaveProfile started. IsManual={isManual}, WasAllHidden={wasAllHidden}, Characters={profile.Characters.Count}, HasBongo={profile.BongoState != null}",
+            "App.AutoSave");
+
         if (IsAllHidden)
         {
-            UnhideAllCharacters();
+            UnhideAllCharacters(skipBongoResume: profile.BongoState != null);
         }
 
         try
@@ -1449,6 +1522,10 @@ public partial class App : Application
             _isRestoringProfile = false;
             SaveAutoSaveProfile();
         }
+
+        CrashLogger.Info(
+            $"RestoreAutoSaveProfile completed. IsManual={isManual}, Bongo=({_bongoWindow?.FormatDiagnosticState() ?? "null"})",
+            "App.AutoSave");
 
         if (isManual)
         {
@@ -1591,6 +1668,10 @@ public partial class App : Application
 
         if (_isShuttingDown || _isSystemSuspended) return;
         _isSystemSuspended = true;
+        if (IsAllHidden)
+        {
+            _bongoNeedsRecreateAfterHidden = true;
+        }
 
         _resumeDelayTimer?.Stop();
         _resumeDelayTimer = null;
@@ -1675,6 +1756,11 @@ public partial class App : Application
         }
 
         if (_isShuttingDown || _isSystemSuspended) return;
+
+        if (IsAllHidden)
+        {
+            _bongoNeedsRecreateAfterHidden = true;
+        }
 
         _pendingRecoveryReason = reason;
         if (_powerRecoveryDebounceTimer == null)

@@ -111,6 +111,21 @@ public partial class BongoWindow : Window, IClickThroughWindow
     public double SafeTop => double.IsFinite(Top) ? Top : (double.IsFinite(_config.PositionY) ? _config.PositionY : -1);
     public IntPtr Handle => _hwnd != IntPtr.Zero ? _hwnd : (_hwnd = new WindowInteropHelper(this).Handle);
 
+    public string FormatDiagnosticState() =>
+        $"Visible={IsVisible}, Loaded={IsLoaded}, BossKeyHidden={_isBossKeyHidden}, Suspended={_isSystemSuspended}, " +
+        $"SizeToContent={SizeToContent}, Left={Left:0.#}, Top={Top:0.#}, ActualSize={ActualWidth:0.#}x{ActualHeight:0.#}, " +
+        $"Skin={_config.CurrentSkinKey}, AlwaysBubble={_config.AlwaysShowBubble}, BubbleVisible={IsBubbleVisible}";
+
+    internal void EnsureAutoSizeLayout()
+    {
+        ClearValue(WidthProperty);
+        ClearValue(HeightProperty);
+        if (SizeToContent != SizeToContent.WidthAndHeight)
+        {
+            SizeToContent = SizeToContent.WidthAndHeight;
+        }
+    }
+
     public void CloseContextMenu()
     {
         BongoContextMenu.IsOpen = false;
@@ -322,7 +337,7 @@ public partial class BongoWindow : Window, IClickThroughWindow
 
         if (_config.AlwaysShowBubble)
         {
-            ShowSpeechBubble(forceRefreshContent: true);
+            ShowSpeechBubble(forceRefreshContent: true, preserveWindowTop: true);
         }
 
         RebuildContextMenu();
@@ -1076,6 +1091,7 @@ public partial class BongoWindow : Window, IClickThroughWindow
             return;
         }
 
+        EnsureAutoSizeLayout();
         InvalidateVisual();
         UpdateLayout();
 
@@ -1091,6 +1107,17 @@ public partial class BongoWindow : Window, IClickThroughWindow
             FaceImage.Source = _currentSkin.FaceNormal;
         }
 
+        if (HasBananaTreeForCurrentSkin)
+        {
+            var sidePropAssets = GetActiveSidePropAssets();
+            BananaTreeBaseImage.Source = null;
+            BananaTreeBaseImage.Source = sidePropAssets.TreeBase;
+            var fruit = sidePropAssets.GetFruitForStage(_bananaTracker.Stage);
+            BananaFruitImage.Source = null;
+            BananaFruitImage.Source = fruit;
+            BananaFruitImage.Visibility = fruit != null ? Visibility.Visible : Visibility.Collapsed;
+        }
+
         if (clamp)
         {
             ClampToScreen();
@@ -1099,6 +1126,8 @@ public partial class BongoWindow : Window, IClickThroughWindow
 
     private void ShowWindowEnsureLoaded()
     {
+        EnsureAutoSizeLayout();
+
         if (!double.IsFinite(Left) || !double.IsFinite(Top))
         {
             ApplyInitialPosition();
@@ -1195,7 +1224,7 @@ public partial class BongoWindow : Window, IClickThroughWindow
         VisibilityChanged?.Invoke();
     }
 
-    public void ShowSpeechBubble(int durationMs = 3500, bool forceRefreshContent = false)
+    public void ShowSpeechBubble(int durationMs = 3500, bool forceRefreshContent = false, bool preserveWindowTop = false)
     {
         string text = CurrentDialogueText;
         if (string.IsNullOrWhiteSpace(text))
@@ -1214,7 +1243,7 @@ public partial class BongoWindow : Window, IClickThroughWindow
         }
 
         UpdateBubbleContent();
-        SetBubbleVisibilityAnchored(true);
+        SetBubbleVisibilityAnchored(true, preserveWindowTop);
 
         if (!_config.AlwaysShowBubble)
         {
@@ -1299,7 +1328,7 @@ public partial class BongoWindow : Window, IClickThroughWindow
         ProfileChanged?.Invoke();
     }
 
-    public void ApplyDialogueProfile(BongoProfileState state)
+    public void ApplyDialogueProfile(BongoProfileState state, bool preserveWindowTop = false)
     {
         _config.DialogueText = string.IsNullOrWhiteSpace(state.DialogueText) ? null : state.DialogueText.Trim();
         _config.DialogueAlignment = string.IsNullOrWhiteSpace(state.DialogueAlignment) ? "Center" : state.DialogueAlignment;
@@ -1311,7 +1340,7 @@ public partial class BongoWindow : Window, IClickThroughWindow
         UpdateBubbleContent();
         if (_config.AlwaysShowBubble)
         {
-            ShowSpeechBubble(forceRefreshContent: true);
+            ShowSpeechBubble(forceRefreshContent: true, preserveWindowTop: preserveWindowTop);
         }
         else
         {
@@ -1425,11 +1454,13 @@ public partial class BongoWindow : Window, IClickThroughWindow
         }
     }
 
-    private void SetBubbleVisibilityAnchored(bool visible)
+    private void SetBubbleVisibilityAnchored(bool visible, bool preserveWindowTop = false)
     {
         _isUpdatingBubbleLayout = true;
         try
         {
+            EnsureAutoSizeLayout();
+
             bool hasFinitePos = double.IsFinite(Left) && double.IsFinite(Top);
             bool wasVisible = BubbleContainer.Visibility == Visibility.Visible;
             var oldPlacement = CurrentBubblePlacement;
@@ -1449,7 +1480,10 @@ public partial class BongoWindow : Window, IClickThroughWindow
             {
                 BubbleContainer.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
                 double measuredBubbleH = Math.Max(BubbleContainer.DesiredSize.Height, GetBubbleOuterHeight());
-                UpdateBubblePlacement(measuredBubbleH, petTopBefore, petH);
+                double placementPetTop = (preserveWindowTop && !wasVisible && hasFinitePos)
+                    ? Top + measuredBubbleH
+                    : petTopBefore;
+                UpdateBubblePlacement(measuredBubbleH, placementPetTop, petH);
             }
             else
             {
@@ -1464,11 +1498,18 @@ public partial class BongoWindow : Window, IClickThroughWindow
 
             if (hasFinitePos)
             {
-                Left = petCenterXBefore - newWindowW / 2.0;
-                Top = (visible && CurrentBubblePlacement == CharacterWindow.SpeechBubblePlacement.Top)
-                    ? petTopBefore - newBubbleH
-                    : petTopBefore;
-                ClampToScreen();
+                if (preserveWindowTop && visible && !wasVisible)
+                {
+                    ClampToScreen();
+                }
+                else
+                {
+                    Left = petCenterXBefore - newWindowW / 2.0;
+                    Top = (visible && CurrentBubblePlacement == CharacterWindow.SpeechBubblePlacement.Top)
+                        ? petTopBefore - newBubbleH
+                        : petTopBefore;
+                    ClampToScreen();
+                }
             }
         }
         finally
