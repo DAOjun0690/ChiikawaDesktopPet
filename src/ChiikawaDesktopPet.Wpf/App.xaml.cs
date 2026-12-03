@@ -349,6 +349,7 @@ public partial class App : Application
     private bool _isSystemSuspended;
     private bool _bongoNeedsRecreateAfterHidden;
     private IntPtr _displayPowerNotifyHandle = IntPtr.Zero;
+    private uint _taskbarCreatedMessage;
     private string? _pendingRecoveryReason;
     private System.Windows.Threading.DispatcherTimer? _autoSaveTimer;
     private System.Windows.Threading.DispatcherTimer? _powerRecoveryDebounceTimer;
@@ -357,6 +358,7 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        var startupSw = System.Diagnostics.Stopwatch.StartNew();
         _startupTime = DateTime.Now;
         base.OnStartup(e);
         SetupGlobalExceptionHandling();
@@ -674,6 +676,7 @@ public partial class App : Application
             };
             _hotkeyHwndSource = new HwndSource(parameters);
             _hotkeyHwndSource.AddHook(HotkeyWndProc);
+            _taskbarCreatedMessage = NativeMethods.RegisterWindowMessage("TaskbarCreated");
             NativeMethods.RegisterHotKey(_hotkeyHwndSource.Handle, HOTKEY_ID, NativeMethods.MOD_WIN | NativeMethods.MOD_ALT | NativeMethods.MOD_NOREPEAT, (uint)Keys.H);
             Guid displayStateGuid = NativeMethods.GUID_CONSOLE_DISPLAY_STATE;
             _displayPowerNotifyHandle = NativeMethods.RegisterPowerSettingNotification(
@@ -686,7 +689,7 @@ public partial class App : Application
             // Gracefully ignore if hotkey registration fails
         }
 
-        var startupSw = System.Diagnostics.Stopwatch.StartNew();
+        long initMs = startupSw.ElapsedMilliseconds;
         bool restored = false;
         if (_settings.AutoSaveProfile)
         {
@@ -715,7 +718,7 @@ public partial class App : Application
 
         startupSw.Stop();
         CrashLogger.Info(
-            $"Startup completed in {startupSw.ElapsedMilliseconds}ms. Characters={_instances.Count}, BongoEnabled={_settings.Bongo.IsEnabled}, {FormatDisplayTopologySummary()}",
+            $"Startup completed in {startupSw.ElapsedMilliseconds}ms (Init={initMs}ms, Restore={startupSw.ElapsedMilliseconds - initMs}ms). Characters={_instances.Count}, BongoEnabled={_settings.Bongo.IsEnabled}, {FormatDisplayTopologySummary()}",
             "App.OnStartup");
 
         StartAutoSaveTimer();
@@ -781,6 +784,15 @@ public partial class App : Application
             else if (msg == NativeMethods.WM_DISPLAYCHANGE || msg == NativeMethods.WM_DWMCOMPOSITIONCHANGED)
             {
                 SchedulePowerStateRecovery("WM_DISPLAYCHANGE/WM_DWMCOMPOSITIONCHANGED");
+            }
+            else if (_taskbarCreatedMessage != 0 && (uint)msg == _taskbarCreatedMessage)
+            {
+                if (_trayIcon != null)
+                {
+                    _trayIcon.Visible = false;
+                    _trayIcon.Visible = true;
+                }
+                CrashLogger.Warn("Explorer taskbar recreated; refreshed tray icon.", "App.Shell");
             }
             else if (msg == NativeMethods.WM_POWERBROADCAST)
             {
@@ -2020,7 +2032,12 @@ public partial class App : Application
         _aboutDialog?.Close();
         _aboutDialog = null;
 
-        _trayIcon?.Dispose();
+        if (_trayIcon != null)
+        {
+            _trayIcon.Visible = false;
+            _trayIcon.Dispose();
+            _trayIcon = null;
+        }
         base.OnExit(e);
     }
 
