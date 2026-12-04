@@ -32,6 +32,7 @@ public class TrayMenuTests
     [InlineData("psyduck", "精靈寶可夢 可達鴨 (Psyduck)")]
     [InlineData("cinnamoroll", "大耳狗喜拿 (Cinnamoroll)")]
     [InlineData("brachio", "怪怪綠色恐龍 (JOGUMAN 布拉基歐)")]
+    [InlineData("kedaengee", "米糕狗 (Kedaengee)")]
     public void GetCharacterDisplayName_KnownCharacter_ReturnsExpectedDisplayName(string key, string expectedDisplayName)
     {
         string displayName = App.GetCharacterDisplayName(key);
@@ -283,6 +284,39 @@ public class TrayMenuTests
     public void GetAnimationDisplayName_Brachio_ReturnsTraditionalChineseDisplayName(string animKey, string expectedDisplayName)
     {
         string displayName = App.GetAnimationDisplayName(animKey, "brachio");
+        Assert.Equal(expectedDisplayName, displayName);
+    }
+
+    [Theory]
+    [InlineData("peace", "開心轉圈比耶 (元氣打招呼)")]
+    [InlineData("sparkle", "舉手閃亮比讚 (自信滿滿！)")]
+    [InlineData("rainbow", "腦袋開蓋冒彩虹 (靈感大爆發)")]
+    [InlineData("note", "認真抄筆記 (火速紀錄重點)")]
+    [InlineData("gohome", "好想回家 (腦中只有溫暖的家)")]
+    [InlineData("bow", "90度誠懇鞠躬 (感謝／非常抱歉)")]
+    [InlineData("polite", "職場假笑 (表面乖巧內心無言)")]
+    [InlineData("cheer", "舉手歡呼轉圈 (太棒啦萬歲！)")]
+    [InlineData("throw_badge", "怒摔識別證 (氣到臉紅不想幹了)")]
+    [InlineData("sweat", "緊張爆汗坐地 (壓力山大發抖中)")]
+    [InlineData("grumble", "內心崩潰碎念 (滿腦子亂碼消音)")]
+    [InlineData("chair", "辦公椅沉思 (坐著轉椅發呆)")]
+    [InlineData("panic", "抱頭崩潰發抖 (原地瑟瑟發抖)")]
+    [InlineData("melt", "融化趴地大哭 (化作一灘淚海)")]
+    [InlineData("peek", "辦公隔板偷看 (偷偷觀察同事)")]
+    [InlineData("paperwork", "埋在文件堆哭泣 (公文永遠做不完)")]
+    [InlineData("sit", "乖巧坐著晃動 (呆萌等待中)")]
+    [InlineData("boba", "狂吸珍珠奶茶 (喝飲料補充能量)")]
+    [InlineData("slump", "趴在筆電前放空 (電池耗盡軟爛中)")]
+    [InlineData("typing", "含淚狂敲鍵盤 (流淚加班趕工中)")]
+    [InlineData("clock", "盯著時鐘等下班 (時間怎麼過這麼慢)")]
+    [InlineData("party", "彩帶撒花慶祝 (終於下班囉！)")]
+    [InlineData("commute", "搭車通勤發呆 (望著窗外放空)")]
+    [InlineData("knockout", "倒地陣亡流淚 (在打翻杯中斷電)")]
+    [InlineData("walkleft", "向左搖擺走 (呆萌小步走)")]
+    [InlineData("walkright", "向右搖擺走 (呆萌小步走)")]
+    public void GetAnimationDisplayName_Kedaengee_ReturnsTraditionalChineseDisplayName(string animKey, string expectedDisplayName)
+    {
+        string displayName = App.GetAnimationDisplayName(animKey, "kedaengee");
         Assert.Equal(expectedDisplayName, displayName);
     }
 

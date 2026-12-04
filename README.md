@@ -27,7 +27,7 @@
 
 * **輕量與原生體驗**：基於 .NET 10 WPF，以無邊框、背景透明、永遠置頂視窗呈現，單檔發布大小僅約 **2.3 MB**。
 * **靜音辦公友善 (Office-Friendly)**：全域完全無突發音效干擾，安心在辦公室與專注工作環境中陪伴。
-* **多位人氣與趣味角色完整登場（支援多實例召喚）**：吉伊卡哇 (Chiikawa)、小八貓 (Hachiware)、兔兔烏薩奇 (Usagi)、小桃 (Momonga)、獅薩 (Shisa)、自嘲熊 (JokeBear)、愛心兔 (LOVE RABBIT)、普羅 (Poro)、鏈鋸人 波奇塔 (Pochita)、貓貓蟲咖波 (Bugcat Capoo)、胸毛公寓 猴子朋友、胸毛公寓 哥布林喵喵怪、LV.67 野生喵喵怪(屬性:皇上)、LV.76 野生喵喵怪(屬性:狗狗)、精靈寶可夢 百變怪 (Ditto)、精靈寶可夢 可達鴨 (Psyduck)、大耳狗喜拿 (Cinnamoroll)、怪怪綠色恐龍 (JOGUMAN 布拉基歐)、奶龍 (Nai Long)、廢貓阿米 - 左手畫的 (Armi)、けたわん (Ketawan2)、天空饒舌歌手 (Sky Rapper)、線條小狗 (Maltese Puppy)、總統-賴 (Lai) 等，每位角色皆有各自專屬的待機、漫遊與趣味彩蛋動作。
+* **多位人氣與趣味角色完整登場（支援多實例召喚）**：吉伊卡哇 (Chiikawa)、小八貓 (Hachiware)、兔兔烏薩奇 (Usagi)、小桃 (Momonga)、獅薩 (Shisa)、自嘲熊 (JokeBear)、愛心兔 (LOVE RABBIT)、普羅 (Poro)、鏈鋸人 波奇塔 (Pochita)、貓貓蟲咖波 (Bugcat Capoo)、胸毛公寓 猴子朋友、胸毛公寓 哥布林喵喵怪、LV.67 野生喵喵怪(屬性:皇上)、LV.76 野生喵喵怪(屬性:狗狗)、精靈寶可夢 百變怪 (Ditto)、精靈寶可夢 可達鴨 (Psyduck)、大耳狗喜拿 (Cinnamoroll)、怪怪綠色恐龍 (JOGUMAN 布拉基歐)、米糕狗 (Kedaengee)、奶龍 (Nai Long)、廢貓阿米 - 左手畫的 (Armi)、けたわん (Ketawan2)、天空饒舌歌手 (Sky Rapper)、線條小狗 (Maltese Puppy)、總統-賴 (Lai) 等，每位角色皆有各自專屬的待機、漫遊與趣味彩蛋動作。
 * **🤫 Boss Key 一鍵隱藏與解除封印 (Boss Key & Unseal Mode)**：
   * **一鍵緊急隱藏**：支援全域快捷鍵 **`Win + Alt + H`** 或點選任一角色右鍵選單最頂部的 **「一鍵隱藏」**，瞬間隱藏畫面上所有角色（含桌寵與 Bongo 打字pet）。
   * **凍結靜音低消耗**：隱藏期間所有角色完全凍結並暫停所有動畫、動作、鍵鼠監聽與計時器，不佔用 CPU 也不會彈出任何對話氣泡或系統通知。
@@ -254,6 +254,7 @@ dotnet run --project src/ChiikawaDesktopPet.AssetPipeline -- <來源路徑> asse
   * 「精靈寶可夢」系列角色（百變怪 (Ditto)、可達鴨 (Psyduck) 等）及其作品與角色形象之智慧財產權與商標均屬 **The Pokémon Company / Nintendo / Creatures Inc. / GAME FREAK inc.** 所有。動態貼圖素材取自 LINE STORE 官方發行貼圖。
   * 「大耳狗喜拿 (Cinnamoroll / シナモロール)」作品與角色形象之智慧財產權及商標均屬 **Sanrio Co., Ltd. (三麗鷗株式會社)** 所有。動態貼圖素材取自 LINE STORE 官方發行貼圖。
   * 「JOGUMAN」系列角色（怪怪綠色恐龍 布拉基歐 (Brachio)、迪布羅 (Diplo) 等）及其作品與角色形象之智慧財產權均屬原作者 **JOGUMAN STUDIO**（及全球授權合作方 **IPX**）所有。動態貼圖素材取自 LINE STORE 官方發行貼圖。
+  * 「米糕狗 (Kedaengee)」作品與角色形象之智慧財產權均屬原作者 **gonryon** 所有。動態貼圖素材取自 LINE STORE 官方發行貼圖（米糕狗 Kedaengee 職場小可愛）。
   * 「Sky Rapper (天空饒舌歌手)」屬社群網路迷因原創動畫形象。
   * 專案內包含之公眾人物迷因角色（如「總統-賴」）純屬社群梗圖娛樂與技術展示，不具任何政治用途或政治立場。
 * **原專案與創意致謝**：本專案的動作參數與最初素材整理參考自 [gitChara-dot/Yaha-Pet](https://github.com/gitChara-dot/Yaha-Pet) 的 Python/PyQt6 開源實作；全域打字互動掛件創意靈感致敬經典社群迷因 **Bongo Cat**，特此致謝。

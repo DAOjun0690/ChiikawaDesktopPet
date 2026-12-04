@@ -432,6 +432,36 @@
       "shock": { "fps": 10 }
     }
   },
+  "kedaengee": {
+    "animations": {
+      "walkleft": { "fps": 10 },
+      "walkright": { "fps": 10 },
+      "peace": { "fps": 8 },
+      "sparkle": { "fps": 6 },
+      "rainbow": { "fps": 5 },
+      "note": { "fps": 10 },
+      "gohome": { "fps": 10 },
+      "bow": { "fps": 11 },
+      "polite": { "fps": 10 },
+      "cheer": { "fps": 5 },
+      "throw_badge": { "fps": 10 },
+      "sweat": { "fps": 12 },
+      "grumble": { "fps": 10 },
+      "chair": { "fps": 5 },
+      "panic": { "fps": 16 },
+      "melt": { "fps": 10 },
+      "peek": { "fps": 9 },
+      "paperwork": { "fps": 10 },
+      "sit": { "fps": 10 },
+      "boba": { "fps": 10 },
+      "slump": { "fps": 10 },
+      "typing": { "fps": 16 },
+      "clock": { "fps": 5 },
+      "party": { "fps": 10 },
+      "commute": { "fps": 10 },
+      "knockout": { "fps": 10 }
+    }
+  },
   "coanimations": {
     "animations": {
       "chiikawa_momonga": { "fps": 15 }

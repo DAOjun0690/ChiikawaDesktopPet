@@ -31,6 +31,7 @@ public class CharacterQuotesTests
     [InlineData("psyduck", "呱…？（抱著頭呆呆地望向遠方，腦筋轉個不停）")]
     [InlineData("cinnamoroll", "キミのそばにいるよ。（我會在你身邊喔。）")]
     [InlineData("brachio", "「我們是微小的存在，但這並不代表我們不重要。」（We are tiny, that doesn't mean we aren't important.）")]
+    [InlineData("kedaengee", "今天也辛苦了，一起撐到下班吧!")]
     public void GetDefaultQuote_KnownCharacters_ReturnsExpectedQuote(string characterName, string expectedQuote)
     {
         string quote = CharacterQuotes.GetDefaultQuote(characterName);

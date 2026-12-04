@@ -274,6 +274,35 @@ public partial class App : Application
                 ["shock"] = "震驚呆住！！ (雙驚嘆號發愣)",
                 ["walkleft"] = "向左跳躍走 (呆萌小步跑)",
                 ["walkright"] = "向右跳躍走 (呆萌小步跑)"
+            }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase),
+            ["kedaengee"] = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["peace"] = "開心轉圈比耶 (元氣打招呼)",
+                ["sparkle"] = "舉手閃亮比讚 (自信滿滿！)",
+                ["rainbow"] = "腦袋開蓋冒彩虹 (靈感大爆發)",
+                ["note"] = "認真抄筆記 (火速紀錄重點)",
+                ["gohome"] = "好想回家 (腦中只有溫暖的家)",
+                ["bow"] = "90度誠懇鞠躬 (感謝／非常抱歉)",
+                ["polite"] = "職場假笑 (表面乖巧內心無言)",
+                ["cheer"] = "舉手歡呼轉圈 (太棒啦萬歲！)",
+                ["throw_badge"] = "怒摔識別證 (氣到臉紅不想幹了)",
+                ["sweat"] = "緊張爆汗坐地 (壓力山大發抖中)",
+                ["grumble"] = "內心崩潰碎念 (滿腦子亂碼消音)",
+                ["chair"] = "辦公椅沉思 (坐著轉椅發呆)",
+                ["panic"] = "抱頭崩潰發抖 (原地瑟瑟發抖)",
+                ["melt"] = "融化趴地大哭 (化作一灘淚海)",
+                ["peek"] = "辦公隔板偷看 (偷偷觀察同事)",
+                ["paperwork"] = "埋在文件堆哭泣 (公文永遠做不完)",
+                ["sit"] = "乖巧坐著晃動 (呆萌等待中)",
+                ["boba"] = "狂吸珍珠奶茶 (喝飲料補充能量)",
+                ["slump"] = "趴在筆電前放空 (電池耗盡軟爛中)",
+                ["typing"] = "含淚狂敲鍵盤 (流淚加班趕工中)",
+                ["clock"] = "盯著時鐘等下班 (時間怎麼過這麼慢)",
+                ["party"] = "彩帶撒花慶祝 (終於下班囉！)",
+                ["commute"] = "搭車通勤發呆 (望著窗外放空)",
+                ["knockout"] = "倒地陣亡流淚 (在打翻杯中斷電)",
+                ["walkleft"] = "向左搖擺走 (呆萌小步走)",
+                ["walkright"] = "向右搖擺走 (呆萌小步走)"
             }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase)
         }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
