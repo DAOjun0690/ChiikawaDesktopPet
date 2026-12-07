@@ -168,16 +168,13 @@ internal static partial class NativeMethods
         if (hwnd == GetDesktopWindow() || hwnd == GetShellWindow()) return false;
         if (IsIconic(hwnd) || IsZoomed(hwnd)) return false;
 
-        if (DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, out int cloaked, sizeof(int)) == 0 && cloaked != 0)
+        if (IsWindowCloaked(hwnd))
         {
             return false;
         }
 
-        var sb = new StringBuilder(256);
-        GetClassName(hwnd, sb, sb.Capacity);
-        string className = sb.ToString();
-
-        if (className is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" or "Windows.UI.Core.CoreWindow" or "ApplicationFrameWindow_Child")
+        string className = GetWindowClassName(hwnd);
+        if (IsDesktopShellClass(className) || className is "Windows.UI.Core.CoreWindow" or "ApplicationFrameWindow_Child")
         {
             return false;
         }
