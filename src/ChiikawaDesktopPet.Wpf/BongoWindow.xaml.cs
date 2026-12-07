@@ -1372,28 +1372,6 @@ public partial class BongoWindow : Window, IClickThroughWindow
         ProfileChanged?.Invoke();
     }
 
-    public void ApplyDialogueProfile(BongoProfileState state, bool preserveWindowTop = false)
-    {
-        _config.DialogueText = string.IsNullOrWhiteSpace(state.DialogueText) ? null : state.DialogueText.Trim();
-        _config.DialogueAlignment = string.IsNullOrWhiteSpace(state.DialogueAlignment) ? "Center" : state.DialogueAlignment;
-        _config.DialogueFontSize = state.DialogueFontSize > 0 ? Math.Clamp(state.DialogueFontSize, 9.0, 36.0) : 13.0;
-        _config.DialogueImageMaxWidth = state.DialogueImageMaxWidth > 0 ? state.DialogueImageMaxWidth : 260.0;
-        _config.DialogueImageMaxHeight = state.DialogueImageMaxHeight > 0 ? state.DialogueImageMaxHeight : 200.0;
-        _config.AlwaysShowBubble = state.AlwaysShowBubble;
-
-        UpdateBubbleContent();
-        if (_config.AlwaysShowBubble)
-        {
-            ShowSpeechBubble(forceRefreshContent: true, preserveWindowTop: preserveWindowTop);
-        }
-        else
-        {
-            HideSpeechBubble(force: true);
-        }
-
-        RebuildContextMenu();
-    }
-
     private void StartBubbleTimer(int durationMs, string dialogueText)
     {
         int effectiveDuration = durationMs;

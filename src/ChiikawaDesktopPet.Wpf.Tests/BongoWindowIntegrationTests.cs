@@ -503,7 +503,7 @@ public class BongoWindowIntegrationTests
                 toggleMethod.Invoke(window, new object[] { 0 });
                 Assert.StartsWith("- [x] 寫測試", window.CustomDialogueText);
 
-                // Profile round-trip serialization + ApplyDialogueProfile
+                // Profile round-trip serialization
                 var profile = new PetProfile
                 {
                     Version = 1,
@@ -536,11 +536,6 @@ public class BongoWindowIntegrationTests
                 Assert.Equal("Center", legacy.BongoState.DialogueAlignment);
                 Assert.Equal(13.0, legacy.BongoState.DialogueFontSize, 3);
                 Assert.False(legacy.BongoState.AlwaysShowBubble);
-
-                window.ApplyDialogueProfile(legacy.BongoState);
-                Assert.False(window.HasCustomDialogueText);
-                Assert.False(window.AlwaysShowBubble);
-                Assert.False(window.IsBubbleVisible);
 
                 window.Close();
             }
@@ -800,7 +795,7 @@ public class BongoWindowIntegrationTests
     }
 
     [Fact]
-    public void BongoWindow_ApplyDialogueProfile_PreserveWindowTop_DoesNotShiftUpward()
+    public void BongoWindow_ShowSpeechBubble_PreserveWindowTop_DoesNotShiftUpward()
     {
         Exception? failure = null;
         var thread = new Thread(() =>
@@ -827,23 +822,14 @@ public class BongoWindowIntegrationTests
                 window.Top = savedTop;
                 window.UpdateLayout();
 
-                var state = new BongoProfileState
-                {
-                    IsEnabled = true,
-                    SkinKey = "chesthair_monkey",
-                    PositionX = workArea.Left + 240,
-                    PositionY = savedTop,
-                    AlwaysShowBubble = true,
-                    DialogueText = "還原測試文字"
-                };
-
-                window.ApplyDialogueProfile(state, preserveWindowTop: true);
+                config.DialogueText = "還原測試文字";
+                window.ShowSpeechBubble(forceRefreshContent: true, preserveWindowTop: true);
                 window.UpdateLayout();
 
                 Assert.True(window.IsBubbleVisible);
                 Assert.True(
                     Math.Abs(window.Top - savedTop) < 0.5,
-                    $"ApplyDialogueProfile with preserveWindowTop shifted Top! expected={savedTop}, actual={window.Top}");
+                    $"ShowSpeechBubble with preserveWindowTop shifted Top! expected={savedTop}, actual={window.Top}");
 
                 window.Close();
             }
