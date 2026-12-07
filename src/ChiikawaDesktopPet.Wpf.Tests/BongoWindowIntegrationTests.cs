@@ -13,6 +13,27 @@ namespace ChiikawaDesktopPet.Wpf.Tests;
 public class BongoWindowIntegrationTests
 {
     [Fact]
+    public void NormalizeToVirtualScreen_PhysicalPixelsAt150Percent_MapsAcrossFullWidth()
+    {
+        // 150% 縮放的 1920x1200 DIP 筆電：實體像素 2880x1800
+        var physicalScreen = new System.Drawing.Rectangle(0, 0, 2880, 1800);
+
+        var (x, y) = BongoWindow.NormalizeToVirtualScreen(1920, 900, physicalScreen);
+
+        Assert.Equal(2.0 / 3.0, x, 3);
+        Assert.Equal(0.5, y, 3);
+    }
+
+    [Fact]
+    public void NormalizeToVirtualScreen_SecondaryMonitorOnLeft_UsesNegativeOrigin()
+    {
+        var virtualScreen = new System.Drawing.Rectangle(-1920, 0, 3840, 1080);
+
+        Assert.Equal(0.0, BongoWindow.NormalizeToVirtualScreen(-1920, 0, virtualScreen).X, 3);
+        Assert.Equal(1.0, BongoWindow.NormalizeToVirtualScreen(1919, 1079, virtualScreen).X, 3);
+    }
+
+    [Fact]
     public void BongoWindow_Title_IsBongoTypingPet()
     {
         var thread = new Thread(() =>

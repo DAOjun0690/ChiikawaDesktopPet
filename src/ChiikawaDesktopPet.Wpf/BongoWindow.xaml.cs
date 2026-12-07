@@ -484,21 +484,23 @@ public partial class BongoWindow : Window, IClickThroughWindow
     {
         if (_isBossKeyHidden || !IsVisible || !_config.TrackMouseMotion || _config.InputMode != BongoInputMode.KeyboardAndMouse) return;
 
-        double vLeft = SystemParameters.VirtualScreenLeft;
-        double vTop = SystemParameters.VirtualScreenTop;
-        double vWidth = SystemParameters.VirtualScreenWidth;
-        double vHeight = SystemParameters.VirtualScreenHeight;
-        if (vWidth <= 0) vWidth = 1920;
-        if (vHeight <= 0) vHeight = 1080;
-
-        double normX = Math.Clamp((screenX - vLeft) / vWidth, 0.0, 1.0);
-        double normY = Math.Clamp((screenY - vTop) / vHeight, 0.0, 1.0);
+        var (normX, normY) = NormalizeToVirtualScreen(screenX, screenY, System.Windows.Forms.SystemInformation.VirtualScreen);
 
         // Safe mousepad travel boundary: delta X [-22, +22], delta Y [-14, +14]
         // Mirrored X tracking: user moves right -> pet moves left; user moves left -> pet moves right
         double factorX = _config.MirrorMouseMotion ? -1.0 : 1.0;
         _targetMouseX = factorX * (normX - 0.5) * 44.0;
         _targetMouseY = (normY - 0.5) * 28.0;
+    }
+
+    // LL hook 給的是實體像素，必須用同為實體像素的 SystemInformation.VirtualScreen；SystemParameters 是 DIP，縮放 150% 時右側 1/3 會被夾到 1
+    internal static (double X, double Y) NormalizeToVirtualScreen(int screenX, int screenY, System.Drawing.Rectangle virtualScreen)
+    {
+        double width = virtualScreen.Width > 0 ? virtualScreen.Width : 1920;
+        double height = virtualScreen.Height > 0 ? virtualScreen.Height : 1080;
+        return (
+            Math.Clamp((screenX - virtualScreen.Left) / width, 0.0, 1.0),
+            Math.Clamp((screenY - virtualScreen.Top) / height, 0.0, 1.0));
     }
 
     private void OnGlobalMouseDown(bool isLeftButton)
