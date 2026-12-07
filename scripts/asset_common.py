@@ -6,6 +6,7 @@ build_linedog_assets.py lives here. Per-character source resolution (sticker
 IDs, download URLs, keyframe tables) stays in each script.
 """
 import os
+import subprocess
 import numpy as np
 from PIL import Image, ImageOps
 
@@ -135,6 +136,14 @@ def _demo():
         assert os.path.exists(os.path.join(tmp, "seq", "2.png"))
 
     print("asset_common self-check passed.")
+
+
+def pack_with_asset_pipeline(char_key):
+    """Pack assets/optimized/<char_key> via AssetPacker, which quantizes PNGs to 256 colours
+    (a raw zipfile pack ships 32-bit RGBA, ~3x larger)."""
+    repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    project = os.path.join(repo_root, "src", "ChiikawaDesktopPet.AssetPipeline")
+    subprocess.run(["dotnet", "run", "--project", project, "--", "--pack", "--char", char_key], check=True)
 
 
 if __name__ == "__main__":

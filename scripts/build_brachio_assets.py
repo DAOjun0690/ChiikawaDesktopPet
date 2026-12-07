@@ -2,9 +2,10 @@
 from collections import deque
 import os
 import urllib.request
-import zipfile
 import numpy as np
 from PIL import Image, ImageSequence, ImageOps
+
+import asset_common as ac
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 OUTPUT_DIR = os.path.join(REPO_ROOT, "assets", "optimized", "brachio")
@@ -296,16 +297,7 @@ def build_base_sprites_and_walk_loops():
 
 
 def build_zip_pack():
-    """Package assets/optimized/brachio into assets/packs/brachio.zip."""
-    zip_path = os.path.join(PACKS_DIR, "brachio.zip")
-    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
-        for root, _dirs, files in os.walk(OUTPUT_DIR):
-            for fname in sorted(files):
-                full_path = os.path.join(root, fname)
-                rel_path = os.path.relpath(full_path, OUTPUT_DIR)
-                zf.write(full_path, rel_path)
-    size_kb = os.path.getsize(zip_path) / 1024.0
-    print(f"  [+] Packaged {zip_path} ({size_kb:.1f} KB)")
+    ac.pack_with_asset_pipeline("brachio")
 
 
 def main():

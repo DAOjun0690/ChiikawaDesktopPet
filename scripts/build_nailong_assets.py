@@ -1,6 +1,5 @@
 import os
 import glob
-import zipfile
 import subprocess
 import urllib.request
 
@@ -209,14 +208,8 @@ export_anim("gasp", frames[19])
 export_anim("hi", frames[13])
 
 print("6. Creating assets/packs/nailong.zip...")
+ac.pack_with_asset_pipeline("nailong")
 zip_path = os.path.join(PACKS_DIR, "nailong.zip")
-with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
-    for root, dirs, files in os.walk(OUTPUT_DIR):
-        for f in files:
-            full_path = os.path.join(root, f)
-            rel_path = os.path.relpath(full_path, OUTPUT_DIR)
-            zf.write(full_path, rel_path)
-
 print(f"Zip created successfully: {zip_path} ({os.path.getsize(zip_path)} bytes)")
 
 # Also copy zip to output bin folders if they exist
