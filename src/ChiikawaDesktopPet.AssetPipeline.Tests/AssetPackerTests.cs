@@ -56,7 +56,7 @@ public class AssetPackerTests
         {
             CreateTempPng(srcDir, "sprites/spawn.png", 50, 50);
             CreateTempPng(srcDir, "animations/walk/0.png", 50, 50);
-            CreateTempPng(srcDir, "animations/walk/1.png", 50, 50);
+            CreateTempPng(srcDir, "animations/walk/1.png", 40, 40);
             File.WriteAllText(Path.Combine(srcDir, "meta.txt"), "hello");
 
             var (files, origBytes, packedBytes) = AssetPacker.PackDirectoryToZip(srcDir, targetZip);
@@ -72,6 +72,36 @@ public class AssetPackerTests
             Assert.NotNull(archive.GetEntry("animations/walk/0.png"));
             Assert.NotNull(archive.GetEntry("animations/walk/1.png"));
             Assert.NotNull(archive.GetEntry("meta.txt"));
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Fact]
+    public void AssetPacker_PackDirectoryToZip_StoresDuplicateFramesOnceWithFrameOrder()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pack-dedupe-{Guid.NewGuid()}");
+        string srcDir = Path.Combine(tempDir, "character_src");
+        string targetZip = Path.Combine(tempDir, "character.zip");
+        Directory.CreateDirectory(srcDir);
+
+        try
+        {
+            CreateTempPng(srcDir, "animations/wave/1.png", 50, 50);
+            CreateTempPng(srcDir, "animations/wave/2.png", 40, 40);
+            CreateTempPng(srcDir, "animations/wave/3.png", 50, 50);
+            CreateTempPng(srcDir, "animations/walk/1.png", 40, 40);
+
+            AssetPacker.PackDirectoryToZip(srcDir, targetZip);
+
+            using var archive = ZipFile.OpenRead(targetZip);
+            Assert.Null(archive.GetEntry("animations/wave/3.png"));
+            Assert.NotNull(archive.GetEntry("animations/walk/1.png"));
+            Assert.Null(archive.GetEntry("animations/walk/frames.txt"));
+            using var reader = new StreamReader(archive.GetEntry("animations/wave/frames.txt")!.Open());
+            Assert.Equal("1.png\n2.png\n1.png", reader.ReadToEnd());
         }
         finally
         {

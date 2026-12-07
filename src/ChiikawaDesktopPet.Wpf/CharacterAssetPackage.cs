@@ -136,9 +136,19 @@ public sealed class ZipCharacterAssetPackage : CharacterAssetPackage
 
     private void IndexArchive()
     {
+        var frameOrders = new Dictionary<string, ZipArchiveEntry>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in _zipArchive.Entries)
         {
             string path = entry.FullName.Replace('\\', '/');
+
+            // animations/{animName}/frames.txt: AssetPacker 去重後的完整播放順序
+            if (path.StartsWith("animations/", StringComparison.OrdinalIgnoreCase) &&
+                path.EndsWith("/frames.txt", StringComparison.OrdinalIgnoreCase))
+            {
+                var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length == 3) frameOrders[parts[1]] = entry;
+                continue;
+            }
 
             // Match sprites/{name}.png
             if (path.StartsWith("sprites/", StringComparison.OrdinalIgnoreCase) &&
@@ -172,6 +182,20 @@ public sealed class ZipCharacterAssetPackage : CharacterAssetPackage
         {
             list.Sort(static (a, b) =>
                 SpriteLoader.GetLeadingNumber(a.Name).CompareTo(SpriteLoader.GetLeadingNumber(b.Name)));
+        }
+
+        foreach (var (animName, orderEntry) in frameOrders)
+        {
+            if (!_animations.TryGetValue(animName, out var uniqueFrames)) continue;
+
+            var byName = uniqueFrames.ToDictionary(e => e.Name, StringComparer.OrdinalIgnoreCase);
+            using var reader = new StreamReader(orderEntry.Open());
+            var ordered = reader.ReadToEnd()
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Where(byName.ContainsKey)
+                .Select(name => byName[name])
+                .ToList();
+            if (ordered.Count > 0) _animations[animName] = ordered;
         }
     }
 

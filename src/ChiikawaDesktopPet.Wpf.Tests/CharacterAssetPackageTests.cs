@@ -158,6 +158,45 @@ public class CharacterAssetPackageTests
     }
 
     [Fact]
+    public void ZipCharacterAssetPackage_FrameOrderFile_ExpandsDeduplicatedFrames()
+    {
+        RunInSta(() =>
+        {
+            string tempDir = Path.Combine(Path.GetTempPath(), $"zip-frame-order-{Guid.NewGuid()}");
+            Directory.CreateDirectory(tempDir);
+            string tempZip = Path.Combine(tempDir, "testchar.zip");
+
+            try
+            {
+                using (var fs = File.Create(tempZip))
+                using (var archive = new ZipArchive(fs, ZipArchiveMode.Create))
+                {
+                    void AddPng(string entryName, int size)
+                    {
+                        using var s = archive.CreateEntry(entryName).Open();
+                        using var bmp = new Bitmap(size, size, PixelFormat.Format32bppArgb);
+                        bmp.Save(s, ImageFormat.Png);
+                    }
+
+                    AddPng("animations/wave/1.png", 32);
+                    AddPng("animations/wave/2.png", 16);
+                    using var writer = new StreamWriter(archive.CreateEntry("animations/wave/frames.txt").Open());
+                    writer.Write("1.png\n2.png\n1.png");
+                }
+
+                using var package = new ZipCharacterAssetPackage("testchar", tempZip);
+                var frames = package.LoadAnimationFrames("wave", 100, 100);
+
+                Assert.Equal([32, 16, 32], frames.Select(f => f.PixelWidth));
+            }
+            finally
+            {
+                Directory.Delete(tempDir, true);
+            }
+        });
+    }
+
+    [Fact]
     public void CharacterAssetPackage_Open_SelectsZipWhenDirectoryMissing()
     {
         string tempDir = Path.Combine(Path.GetTempPath(), $"open-asset-test-{Guid.NewGuid()}");
