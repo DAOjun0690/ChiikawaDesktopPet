@@ -1345,8 +1345,10 @@ public partial class App : Application
                     if (_globalMouseHook is { IsActive: false }) _globalMouseHook.Start();
                 }
             }
-            SaveAutoSaveProfile();
         }
+
+        // 還原期間 ScheduleAutoSave 被擋下、dirty 不會設起，必須 force；放在 finally 外，中途丟例外時不會用半套場景覆寫存檔
+        SaveAutoSaveProfile(force: true);
     }
 
     private void ExportProfile()
