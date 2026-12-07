@@ -7,8 +7,6 @@ namespace ChiikawaDesktopPet.Core;
 
 public static class ProfileManager
 {
-    private static readonly object FileLock = new();
-
     public static string Serialize(PetProfile profile)
     {
         ArgumentNullException.ThrowIfNull(profile);
@@ -32,10 +30,7 @@ public static class ProfileManager
     {
         ArgumentNullException.ThrowIfNull(profile);
         string json = Serialize(profile);
-        lock (FileLock)
-        {
-            SettingsManager.WriteAllTextAtomically(path, json);
-        }
+        SettingsManager.WriteAllTextAtomically(path, json);
     }
 
     public static PetProfile? LoadFromFile(string path)
