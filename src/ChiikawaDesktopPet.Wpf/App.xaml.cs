@@ -764,8 +764,8 @@ public partial class App : Application
     {
         DispatcherUnhandledException += (s, args) =>
         {
+            // 這裡一律 Handled 讓程式繼續跑，不緊急存檔：還原到一半出錯時會用半套場景覆寫好的存檔
             CrashLogger.Log(args.Exception, "App.DispatcherUnhandledException");
-            EmergencyAutoSave();
             // If this is a PresentationCore render thread / D3D device lost OutOfMemoryException (e.g. during screen lock or sleep), mark handled to avoid process crash
             if (args.Exception is OutOfMemoryException && string.Equals(args.Exception.Source, "PresentationCore", StringComparison.OrdinalIgnoreCase))
             {
@@ -788,7 +788,6 @@ public partial class App : Application
         TaskScheduler.UnobservedTaskException += (s, args) =>
         {
             CrashLogger.Log(args.Exception, "TaskScheduler.UnobservedTaskException");
-            EmergencyAutoSave();
             args.SetObserved();
         };
     }
