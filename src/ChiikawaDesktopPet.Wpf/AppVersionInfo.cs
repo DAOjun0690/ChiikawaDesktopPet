@@ -32,8 +32,7 @@ public sealed record AppVersionInfo(
         "Self-Contained" => "自包含獨立版 (Self-Contained)",
         "Framework-Dependent" => "輕量單檔版 (Framework-Dependent)",
         "Development" => "開發建置 (Development)",
-        _ when !string.IsNullOrWhiteSpace(PublishMode) => PublishMode,
-        _ => "開發建置 (Development)"
+        _ => PublishMode
     };
 
     public string TrayMenuLabel => $"關於 / 版本 ({DisplayVersion})";
@@ -61,8 +60,6 @@ public sealed record AppVersionInfo(
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()
             ?.InformationalVersion;
 
-        Version? assemblyVersion = assembly.GetName().Version;
-
         string? publishMode = assembly
             .GetCustomAttributes<AssemblyMetadataAttribute>()
             .FirstOrDefault(attr => string.Equals(attr.Key, "PublishMode", StringComparison.OrdinalIgnoreCase))
@@ -70,7 +67,6 @@ public sealed record AppVersionInfo(
 
         return Parse(
             informationalVersion,
-            assemblyVersion,
             publishMode,
             RuntimeInformation.FrameworkDescription,
             RuntimeInformation.OSDescription);
@@ -78,10 +74,9 @@ public sealed record AppVersionInfo(
 
     public static AppVersionInfo Parse(
         string? informationalVersion,
-        Version? assemblyVersion,
         string? publishMode,
-        string? runtimeDescription,
-        string? osDescription)
+        string runtimeDescription,
+        string osDescription)
     {
         string version = "0.0.0";
         string? commitHash = null;
@@ -109,25 +104,11 @@ public sealed record AppVersionInfo(
                     : primaryMeta;
             }
         }
-        else if (assemblyVersion != null)
-        {
-            version = assemblyVersion.Revision > 0
-                ? $"{assemblyVersion.Major}.{assemblyVersion.Minor}.{assemblyVersion.Build}.{assemblyVersion.Revision}"
-                : $"{assemblyVersion.Major}.{assemblyVersion.Minor}.{Math.Max(0, assemblyVersion.Build)}";
-        }
 
         string normalizedPublishMode = string.IsNullOrWhiteSpace(publishMode)
             ? "Development"
             : publishMode.Trim();
 
-        string normalizedRuntime = string.IsNullOrWhiteSpace(runtimeDescription)
-            ? $".NET {Environment.Version}"
-            : runtimeDescription.Trim();
-
-        string normalizedOs = string.IsNullOrWhiteSpace(osDescription)
-            ? Environment.OSVersion.ToString()
-            : osDescription.Trim();
-
-        return new AppVersionInfo(version, commitHash, normalizedPublishMode, normalizedRuntime, normalizedOs);
+        return new AppVersionInfo(version, commitHash, normalizedPublishMode, runtimeDescription, osDescription);
     }
 }

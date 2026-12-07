@@ -12,7 +12,6 @@ public class AppVersionInfoTests
     {
         var info = AppVersionInfo.Parse(
             informationalVersion: "2026.12.03+efeefdf1234567890abcdef",
-            assemblyVersion: new Version(2026, 12, 3, 0),
             publishMode: "Framework-Dependent",
             runtimeDescription: ".NET 10.0.0",
             osDescription: "Microsoft Windows 10.0.22631");
@@ -32,7 +31,6 @@ public class AppVersionInfoTests
     {
         var info = AppVersionInfo.Parse(
             informationalVersion: "2026.12.03.1+9876543210",
-            assemblyVersion: new Version(2026, 12, 3, 1),
             publishMode: "Self-Contained",
             runtimeDescription: ".NET 10.0.0",
             osDescription: "Windows");
@@ -48,7 +46,6 @@ public class AppVersionInfoTests
     {
         var info = AppVersionInfo.Parse(
             informationalVersion: "2026.12.03",
-            assemblyVersion: null,
             publishMode: null,
             runtimeDescription: ".NET 10.0.0",
             osDescription: "Windows");
@@ -63,7 +60,6 @@ public class AppVersionInfoTests
     {
         var info = AppVersionInfo.Parse(
             informationalVersion: "v2026.12.03+abc1234",
-            assemblyVersion: null,
             publishMode: "Development",
             runtimeDescription: ".NET 10.0.0",
             osDescription: "Windows");
@@ -73,24 +69,10 @@ public class AppVersionInfoTests
     }
 
     [Fact]
-    public void Parse_NullInformationalVersion_FallsBackToAssemblyVersion()
-    {
-        var info = AppVersionInfo.Parse(
-            informationalVersion: null,
-            assemblyVersion: new Version(2026, 12, 3, 2),
-            publishMode: "Development",
-            runtimeDescription: ".NET 10.0.0",
-            osDescription: "Windows");
-
-        Assert.Equal("2026.12.3.2", info.Version);
-        Assert.Equal("v2026.12.3.2", info.DisplayVersion);
-    }
-
-    [Fact]
     public void TrayTooltipText_LongVersion_TruncatesToNotifyIconLimit()
     {
         string longVersion = "2026.12.03-super-long-preview-identifier-that-exceeds-sixty-three-chars";
-        var info = AppVersionInfo.Parse(longVersion, null, "Development", ".NET 10.0.0", "Windows");
+        var info = AppVersionInfo.Parse(longVersion, "Development", ".NET 10.0.0", "Windows");
 
         Assert.True(info.TrayTooltipText.Length <= 63);
         Assert.StartsWith("ChiikawaDesktopPet v2026.12.03", info.TrayTooltipText);
@@ -101,7 +83,6 @@ public class AppVersionInfoTests
     {
         var info = AppVersionInfo.Parse(
             informationalVersion: "2026.12.03+efeefdf",
-            assemblyVersion: null,
             publishMode: "Self-Contained",
             runtimeDescription: ".NET 10.0.0",
             osDescription: "Windows 11");
