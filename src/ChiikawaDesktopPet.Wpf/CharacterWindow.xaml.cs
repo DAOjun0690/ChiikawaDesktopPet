@@ -137,6 +137,7 @@ public partial class CharacterWindow : Window, IClickThroughWindow
             var hwnd = new WindowInteropHelper(this).Handle;
             Handle = hwnd;
             NativeMethods.MakeToolWindow(hwnd);
+            NativeMethods.DisableMinimizeButton(hwnd);
 
             if (_clickThrough)
             {
@@ -1446,16 +1447,56 @@ public partial class CharacterWindow : Window, IClickThroughWindow
         Hide();
     }
 
+    public string FormatDiagnosticState()
+    {
+        IntPtr hwnd = Handle != IntPtr.Zero ? Handle : (IsLoaded ? new WindowInteropHelper(this).Handle : IntPtr.Zero);
+        return $"{InstanceId}(Visible={IsVisible}, Loaded={IsLoaded}, PetHidden={IsPetHidden}, Suspended={_isSystemSuspended}, " +
+               $"Interacting={_isInteracting}, State={WindowState}, Left={Left:0.#}, Top={Top:0.#}, " +
+               $"ActualSize={ActualWidth:0.#}x{ActualHeight:0.#}, {NativeMethods.FormatWin32WindowState(hwnd)})";
+    }
+
+    public bool EnsureTopmostAndVisible(out string? recoveryReason, bool forceRefresh = false)
+    {
+        recoveryReason = null;
+        if (_isShuttingDown || IsPetHidden || _isSystemSuspended || _isInteracting || !IsLoaded)
+        {
+            return false;
+        }
+
+        if (!forceRefresh && (HasOpenContextMenu || OwnedWindows.Count > 0))
+        {
+            return false;
+        }
+
+        return WindowZOrder.EnsureTopmostAndVisible(this, Handle != IntPtr.Zero ? Handle : new WindowInteropHelper(this).Handle, forceRefresh, () => RefreshVisualSurface(clamp: true), out recoveryReason);
+    }
+
     public void ShowPet()
     {
         if (!IsPetHidden || _isShuttingDown) return;
         IsPetHidden = false;
 
+        if (WindowState == WindowState.Minimized)
+        {
+            WindowState = WindowState.Normal;
+        }
+
         Show();
 
-        if (_attachedHwnd is { } hwnd)
+        if (!Topmost)
         {
-            if (NativeMethods.IsWindow(hwnd) && NativeMethods.IsWindowVisible(hwnd) && !NativeMethods.IsIconic(hwnd) && !NativeMethods.IsZoomed(hwnd))
+            Topmost = true;
+        }
+
+        IntPtr hwnd = Handle != IntPtr.Zero ? Handle : (IsLoaded ? new WindowInteropHelper(this).Handle : IntPtr.Zero);
+        if (hwnd != IntPtr.Zero)
+        {
+            NativeMethods.EnsureWindowTopmost(hwnd);
+        }
+
+        if (_attachedHwnd is { } attachedHwnd)
+        {
+            if (NativeMethods.IsWindow(attachedHwnd) && NativeMethods.IsWindowVisible(attachedHwnd) && !NativeMethods.IsIconic(attachedHwnd) && !NativeMethods.IsZoomed(attachedHwnd))
             {
                 _windowTrackingTimer.Start();
             }
@@ -1471,7 +1512,7 @@ public partial class CharacterWindow : Window, IClickThroughWindow
         }
 
         EnterIdleState();
-        ClampToScreen();
+        RefreshVisualSurface(clamp: true);
     }
 
     public void PauseForSystemSuspend()

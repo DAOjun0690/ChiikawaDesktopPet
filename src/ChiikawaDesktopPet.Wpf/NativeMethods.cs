@@ -8,9 +8,20 @@ namespace ChiikawaDesktopPet.Wpf;
 internal static partial class NativeMethods
 {
     private const int GWL_EXSTYLE = -20;
+    private const nint WS_EX_TOPMOST = 0x00000008;
     private const nint WS_EX_TOOLWINDOW = 0x00000080;
     private const nint WS_EX_APPWINDOW = 0x00040000;
     public const nint WS_EX_TRANSPARENT = 0x00000020;
+
+    public static readonly IntPtr HWND_TOPMOST = new(-1);
+    public const uint SWP_NOSIZE = 0x0001;
+    public const uint SWP_NOMOVE = 0x0002;
+    public const uint SWP_NOACTIVATE = 0x0010;
+    public const uint SWP_SHOWWINDOW = 0x0040;
+    public const uint SWP_NOOWNERZORDER = 0x0200;
+    public const int SW_SHOWNOACTIVATE = 4;
+    public const uint GW_HWNDPREV = 3;
+    private const nint WS_CAPTION = 0x00C00000;
 
     public static void SetWindowClickThrough(IntPtr hwnd, bool clickThrough)
     {
@@ -351,4 +362,218 @@ internal static partial class NativeMethods
 
     [DllImport("kernel32.dll", CharSet = CharSet.Auto, SetLastError = true)]
     public static extern IntPtr GetModuleHandle(string? lpModuleName);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
+
+    [DllImport("user32.dll")]
+    public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+    public static string GetWindowClassName(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero || !IsWindow(hwnd)) return string.Empty;
+        var sb = new StringBuilder(256);
+        int len = GetClassName(hwnd, sb, sb.Capacity);
+        return len > 0 ? sb.ToString() : string.Empty;
+    }
+
+    public static bool IsCurrentProcessWindow(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero) return false;
+        GetWindowThreadProcessId(hwnd, out uint pid);
+        return pid != 0 && pid == (uint)Environment.ProcessId;
+    }
+
+    public static bool IsWindowTopmost(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero || !IsWindow(hwnd)) return false;
+        return (GetWindowLongPtr(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
+    }
+
+    public static bool IsWindowCloaked(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero || !IsWindow(hwnd)) return false;
+        return DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, out int cloaked, sizeof(int)) == 0 && cloaked != 0;
+    }
+
+    public static bool EnsureWindowTopmost(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero || !IsWindow(hwnd)) return false;
+        return SetWindowPos(
+            hwnd,
+            HWND_TOPMOST,
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+    }
+
+    public static bool RestoreWindowNoActivate(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero || !IsWindow(hwnd)) return false;
+        return ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+    }
+
+    internal static bool IsDesktopShellClass(string className) =>
+        className is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd";
+
+    internal static bool IsTransientShellOrMenuClass(string className) =>
+        className is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" or "#32768" or "tooltips_class32"
+            or "NotifyIconOverflowWindow" or "TopLevelWindowForOverflowXamlIsland";
+
+    internal static bool RectsIntersect(RECT a, RECT b) =>
+        a.Width > 0 && a.Height > 0 && b.Width > 0 && b.Height > 0 &&
+        a.Left < b.Right && a.Right > b.Left && a.Top < b.Bottom && a.Bottom > b.Top;
+
+    internal static bool IsFullscreenRect(RECT windowRect, RECT monitorBounds, RECT monitorWorkArea, bool isZoomedWithCaption)
+    {
+        if (windowRect.Width <= 0 || windowRect.Height <= 0 || monitorBounds.Width <= 0 || monitorBounds.Height <= 0)
+        {
+            return false;
+        }
+
+        const int tolerancePx = 2;
+        bool coversMonitor =
+            windowRect.Left <= monitorBounds.Left + tolerancePx &&
+            windowRect.Top <= monitorBounds.Top + tolerancePx &&
+            windowRect.Right >= monitorBounds.Right - tolerancePx &&
+            windowRect.Bottom >= monitorBounds.Bottom - tolerancePx;
+
+        if (!coversMonitor)
+        {
+            return false;
+        }
+
+        bool workAreaSmallerThanBounds =
+            monitorWorkArea.Width < monitorBounds.Width ||
+            monitorWorkArea.Height < monitorBounds.Height;
+
+        if (workAreaSmallerThanBounds)
+        {
+            return true;
+        }
+
+        // Auto-hide taskbar: avoid mistaking a regular maximized window (with titlebar) for fullscreen
+        return !isZoomedWithCaption;
+    }
+
+    public static bool IsForegroundWindowFullscreen(out string? foregroundClassName)
+    {
+        foregroundClassName = null;
+        IntPtr fgHwnd = GetForegroundWindow();
+        if (fgHwnd == IntPtr.Zero || !IsWindow(fgHwnd) || !IsWindowVisible(fgHwnd) || IsIconic(fgHwnd))
+        {
+            return false;
+        }
+
+        if (fgHwnd == GetDesktopWindow() || fgHwnd == GetShellWindow() || IsCurrentProcessWindow(fgHwnd))
+        {
+            return false;
+        }
+
+        string className = GetWindowClassName(fgHwnd);
+        foregroundClassName = className;
+        if (IsDesktopShellClass(className))
+        {
+            return false;
+        }
+
+        if (!GetWindowRect(fgHwnd, out var rect))
+        {
+            return false;
+        }
+
+        var screen = System.Windows.Forms.Screen.FromHandle(fgHwnd);
+        var bounds = new RECT
+        {
+            Left = screen.Bounds.Left,
+            Top = screen.Bounds.Top,
+            Right = screen.Bounds.Right,
+            Bottom = screen.Bounds.Bottom
+        };
+        var workArea = new RECT
+        {
+            Left = screen.WorkingArea.Left,
+            Top = screen.WorkingArea.Top,
+            Right = screen.WorkingArea.Right,
+            Bottom = screen.WorkingArea.Bottom
+        };
+
+        bool isZoomedWithCaption = IsZoomed(fgHwnd) && ((GetWindowLongPtr(fgHwnd, GWL_STYLE) & WS_CAPTION) == WS_CAPTION);
+        return IsFullscreenRect(rect, bounds, workArea, isZoomedWithCaption);
+    }
+
+    public static string GetForegroundWindowClassNameSafe()
+    {
+        IntPtr fgHwnd = GetForegroundWindow();
+        if (fgHwnd == IntPtr.Zero) return "None";
+        string className = GetWindowClassName(fgHwnd);
+        return string.IsNullOrEmpty(className) ? "Unknown" : className;
+    }
+
+    public static bool TryFindObstructingWindowAbove(IntPtr petHwnd, out string? obstructingClassName)
+    {
+        obstructingClassName = null;
+        if (petHwnd == IntPtr.Zero || !IsWindow(petHwnd) || !GetWindowRect(petHwnd, out var petRect))
+        {
+            return false;
+        }
+
+        if (petRect.Width <= 0 || petRect.Height <= 0)
+        {
+            return false;
+        }
+
+        IntPtr current = GetWindow(petHwnd, GW_HWNDPREV);
+        int safetyLimit = 200;
+        while (current != IntPtr.Zero && safetyLimit-- > 0)
+        {
+            if (IsWindow(current) &&
+                IsWindowVisible(current) &&
+                !IsIconic(current) &&
+                !IsCurrentProcessWindow(current) &&
+                !IsWindowCloaked(current))
+            {
+                string className = GetWindowClassName(current);
+                if (!IsTransientShellOrMenuClass(className) &&
+                    GetWindowRect(current, out var aboveRect) &&
+                    RectsIntersect(petRect, aboveRect))
+                {
+                    obstructingClassName = string.IsNullOrEmpty(className) ? "Unknown" : className;
+                    return true;
+                }
+            }
+
+            current = GetWindow(current, GW_HWNDPREV);
+        }
+
+        return false;
+    }
+
+    public static string FormatWin32WindowState(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero || !IsWindow(hwnd))
+        {
+            return "Hwnd=0";
+        }
+
+        bool win32Visible = IsWindowVisible(hwnd);
+        bool iconic = IsIconic(hwnd);
+        bool topmost = IsWindowTopmost(hwnd);
+        bool cloaked = IsWindowCloaked(hwnd);
+        string obscured = TryFindObstructingWindowAbove(hwnd, out var aboveClass) ? aboveClass! : "None";
+        return $"Win32Vis={win32Visible}, Iconic={iconic}, Topmost={topmost}, Cloaked={cloaked}, Above={obscured}";
+    }
 }

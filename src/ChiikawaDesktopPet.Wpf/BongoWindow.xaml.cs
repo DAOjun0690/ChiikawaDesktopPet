@@ -112,10 +112,30 @@ public partial class BongoWindow : Window, IClickThroughWindow
     public double SafeTop => double.IsFinite(Top) ? Top : (double.IsFinite(_config.PositionY) ? _config.PositionY : -1);
     public IntPtr Handle => _hwnd != IntPtr.Zero ? _hwnd : (_hwnd = new WindowInteropHelper(this).Handle);
 
-    public string FormatDiagnosticState() =>
-        $"Visible={IsVisible}, Loaded={IsLoaded}, BossKeyHidden={_isBossKeyHidden}, Suspended={_isSystemSuspended}, " +
-        $"SizeToContent={SizeToContent}, Left={Left:0.#}, Top={Top:0.#}, ActualSize={ActualWidth:0.#}x{ActualHeight:0.#}, " +
-        $"Skin={_config.CurrentSkinKey}, AlwaysBubble={_config.AlwaysShowBubble}, BubbleVisible={IsBubbleVisible}";
+    public string FormatDiagnosticState()
+    {
+        IntPtr hwnd = _hwnd != IntPtr.Zero ? _hwnd : (IsLoaded ? new WindowInteropHelper(this).Handle : IntPtr.Zero);
+        return $"Visible={IsVisible}, Loaded={IsLoaded}, BossKeyHidden={_isBossKeyHidden}, Suspended={_isSystemSuspended}, " +
+               $"State={WindowState}, SizeToContent={SizeToContent}, Left={Left:0.#}, Top={Top:0.#}, ActualSize={ActualWidth:0.#}x{ActualHeight:0.#}, " +
+               $"Skin={_config.CurrentSkinKey}, AlwaysBubble={_config.AlwaysShowBubble}, BubbleVisible={IsBubbleVisible}, " +
+               $"{NativeMethods.FormatWin32WindowState(hwnd)}";
+    }
+
+    public bool EnsureTopmostAndVisible(out string? recoveryReason, bool forceRefresh = false)
+    {
+        recoveryReason = null;
+        if (!_config.IsEnabled || _isBossKeyHidden || _isSystemSuspended || !IsLoaded)
+        {
+            return false;
+        }
+
+        if (!forceRefresh && (HasOpenContextMenu || OwnedWindows.Count > 0))
+        {
+            return false;
+        }
+
+        return WindowZOrder.EnsureTopmostAndVisible(this, Handle, forceRefresh, () => RefreshVisualSurface(clamp: true), out recoveryReason);
+    }
 
     internal void EnsureAutoSizeLayout()
     {
@@ -1142,6 +1162,11 @@ public partial class BongoWindow : Window, IClickThroughWindow
             ApplyInitialPosition();
         }
 
+        if (WindowState == WindowState.Minimized)
+        {
+            WindowState = WindowState.Normal;
+        }
+
         if (!_hasBeenShown && !IsLoaded)
         {
             _hasBeenShown = true;
@@ -1150,6 +1175,16 @@ public partial class BongoWindow : Window, IClickThroughWindow
         else
         {
             Visibility = Visibility.Visible;
+        }
+
+        if (!Topmost)
+        {
+            Topmost = true;
+        }
+
+        if (_hwnd != IntPtr.Zero)
+        {
+            NativeMethods.EnsureWindowTopmost(_hwnd);
         }
     }
 

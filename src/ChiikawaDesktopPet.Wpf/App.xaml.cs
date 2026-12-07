@@ -384,6 +384,8 @@ public partial class App : Application
     private System.Windows.Threading.DispatcherTimer? _powerRecoveryDebounceTimer;
     private System.Windows.Threading.DispatcherTimer? _powerRecoveryTimer;
     private System.Windows.Threading.DispatcherTimer? _resumeDelayTimer;
+    private System.Windows.Threading.DispatcherTimer? _zOrderWatchdogTimer;
+    private static readonly TimeSpan ZOrderWatchdogInterval = TimeSpan.FromSeconds(4);
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -552,6 +554,10 @@ public partial class App : Application
         var sayHiItem = new MenuItem("打個招呼！");
         sayHiItem.Click += (_, _) => SayHi();
         _trayContextMenu.Items.Add(sayHiItem);
+
+        var bringToFrontItem = new MenuItem("找回所有寵物 (重新置頂)");
+        bringToFrontItem.Click += (_, _) => BringAllPetsToFront("TrayMenu.BringToFront");
+        _trayContextMenu.Items.Add(bringToFrontItem);
 
         _stopResumeMenu = new MenuItem("停止/恢復隨機動畫...") { Enabled = false };
         _trayContextMenu.Items.Add(_stopResumeMenu);
@@ -751,6 +757,7 @@ public partial class App : Application
             "App.OnStartup");
 
         StartAutoSaveTimer();
+        StartZOrderWatchdog();
     }
 
     private void SetupGlobalExceptionHandling()
@@ -1141,6 +1148,7 @@ public partial class App : Application
 
         CrashLogger.Info($"HideAllCharacters invoked. Characters={_instances.Count}, Bongo=({_bongoWindow?.FormatDiagnosticState() ?? "null"})", "App.BossKey");
 
+        StopZOrderWatchdog();
         InteractionCoordinator.Instance.PauseScanning();
         ClickThroughManager.Instance.PauseHook();
 
@@ -1172,7 +1180,7 @@ public partial class App : Application
         _bongoNeedsRecreateAfterHidden = false;
 
         CrashLogger.Info(
-            $"UnhideAllCharacters invoked. SkipBongoResume={skipBongoResume}, NeedsRecreate={shouldRecreateBongo}, Bongo=({_bongoWindow?.FormatDiagnosticState() ?? "null"})",
+            $"UnhideAllCharacters invoked. SkipBongoResume={skipBongoResume}, NeedsRecreate={shouldRecreateBongo}, Foreground={NativeMethods.GetForegroundWindowClassNameSafe()}, {FormatAllPetsDiagnosticSummary()}",
             "App.BossKey");
 
         if (_trayContextMenu != null && _unsealMenuItem != null && _unsealSeparator != null)
@@ -1201,6 +1209,7 @@ public partial class App : Application
 
         ClickThroughManager.Instance.ResumeHook();
         InteractionCoordinator.Instance.ResumeScanning();
+        StartZOrderWatchdog();
     }
 
     private void PopulateBongoSkinsMenu(MenuItem parent)
@@ -1579,7 +1588,8 @@ public partial class App : Application
 
         bool wasAllHidden = IsAllHidden;
         CrashLogger.Info(
-            $"RestoreAutoSaveProfile started. IsManual={isManual}, WasAllHidden={wasAllHidden}, Characters={profile.Characters.Count}, HasBongo={profile.BongoState != null}",
+            $"RestoreAutoSaveProfile started. IsManual={isManual}, WasAllHidden={wasAllHidden}, Characters={profile.Characters.Count}, HasBongo={profile.BongoState != null}" +
+            (isManual ? $", Foreground={NativeMethods.GetForegroundWindowClassNameSafe()}, {FormatAllPetsDiagnosticSummary()}" : string.Empty),
             "App.AutoSave");
 
         if (IsAllHidden)
@@ -1664,6 +1674,102 @@ public partial class App : Application
             }
         };
         _autoSaveTimer.Start();
+    }
+
+    private string FormatAllPetsDiagnosticSummary()
+    {
+        string charsSummary = _instances.Count == 0
+            ? "none"
+            : string.Join("; ", _instances.Values.Select(i => i.Window.FormatDiagnosticState()));
+        string bongoSummary = _bongoWindow?.FormatDiagnosticState() ?? "null";
+        return $"LiveCharacters={_instances.Count} [{charsSummary}], Bongo=({bongoSummary})";
+    }
+
+    public void BringAllPetsToFront(string reason = "Manual")
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(() => BringAllPetsToFront(reason));
+            return;
+        }
+
+        if (_isShuttingDown) return;
+
+        CrashLogger.Info(
+            $"BringAllPetsToFront invoked ({reason}). IsAllHidden={IsAllHidden}, Foreground={NativeMethods.GetForegroundWindowClassNameSafe()}, {FormatAllPetsDiagnosticSummary()}",
+            "App.ZOrder");
+
+        if (IsAllHidden)
+        {
+            UnhideAllCharacters();
+            return;
+        }
+
+        foreach (var instance in _instances.Values)
+        {
+            instance.Window.EnsureTopmostAndVisible(out _, forceRefresh: true);
+        }
+
+        if (_bongoWindow != null && _settings.Bongo.IsEnabled)
+        {
+            _bongoWindow.EnsureTopmostAndVisible(out _, forceRefresh: true);
+        }
+    }
+
+    private void StartZOrderWatchdog()
+    {
+        if (_isShuttingDown || IsAllHidden || _isSystemSuspended) return;
+
+        if (_zOrderWatchdogTimer == null)
+        {
+            _zOrderWatchdogTimer = new System.Windows.Threading.DispatcherTimer(
+                ZOrderWatchdogInterval,
+                System.Windows.Threading.DispatcherPriority.Background,
+                (_, _) => RunZOrderWatchdogTick(),
+                Dispatcher);
+        }
+
+        if (!_zOrderWatchdogTimer.IsEnabled)
+        {
+            _zOrderWatchdogTimer.Start();
+        }
+    }
+
+    private void StopZOrderWatchdog()
+    {
+        _zOrderWatchdogTimer?.Stop();
+    }
+
+    private void RunZOrderWatchdogTick()
+    {
+        if (_isShuttingDown || IsAllHidden || _isSystemSuspended || _isRestoringProfile) return;
+        if (_trayContextMenu is { Visible: true }) return;
+        if (NativeMethods.IsForegroundWindowFullscreen(out _)) return;
+
+        List<string>? recovered = null;
+
+        foreach (var instance in _instances.Values)
+        {
+            if (instance.Window.EnsureTopmostAndVisible(out var reason, forceRefresh: false))
+            {
+                recovered ??= new List<string>(4);
+                recovered.Add($"{instance.InstanceId}:{reason}");
+            }
+        }
+
+        if (_bongoWindow != null && _settings.Bongo.IsEnabled &&
+            _bongoWindow.EnsureTopmostAndVisible(out var bongoReason, forceRefresh: false))
+        {
+            recovered ??= new List<string>(4);
+            recovered.Add($"bongo:{bongoReason}");
+        }
+
+        if (recovered is { Count: > 0 })
+        {
+            CrashLogger.Info(
+                $"Z-order watchdog recovered {recovered.Count} window(s): [{string.Join(", ", recovered)}], Foreground={NativeMethods.GetForegroundWindowClassNameSafe()}",
+                "App.ZOrderWatchdog");
+        }
     }
 
     private void SayHi(string? specificInstanceId = null)
@@ -1789,6 +1895,7 @@ public partial class App : Application
         }
         _bongoWindow?.PauseForSystemSuspend();
 
+        StopZOrderWatchdog();
         ClickThroughManager.Instance.PauseHook();
         InteractionCoordinator.Instance.PauseScanning();
     }
@@ -1832,6 +1939,7 @@ public partial class App : Application
                 {
                     ClickThroughManager.Instance.ResumeHook();
                     InteractionCoordinator.Instance.ResumeScanning();
+                    StartZOrderWatchdog();
                 }
 
                 RefreshAllVisualSurfaces(clampToScreen: true);
@@ -1961,6 +2069,8 @@ public partial class App : Application
         _powerRecoveryTimer = null;
         _resumeDelayTimer?.Stop();
         _resumeDelayTimer = null;
+        _zOrderWatchdogTimer?.Stop();
+        _zOrderWatchdogTimer = null;
         SaveAutoSaveProfile(force: true);
         if (_hasCompletedStartup && _settings.AutoSaveProfile)
         {
