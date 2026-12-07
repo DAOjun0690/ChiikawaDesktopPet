@@ -1301,9 +1301,51 @@ public partial class App : Application
         {
             _clickThroughBongoItem.Checked = _settings.Bongo.ClickThrough;
         }
-        if (_bongoSkinsMenu != null)
+    }
+
+    // 匯入與還原自動存檔共用：清空場上角色後依 profile 重建，期間暫停全域 Hook 避免滑鼠卡頓
+    private void ReplaceSceneWithProfile(PetProfile profile)
+    {
+        if (IsAllHidden)
         {
-            PopulateBongoSkinsMenu(_bongoSkinsMenu);
+            UnhideAllCharacters(skipBongoResume: profile.BongoState != null);
+        }
+
+        try
+        {
+            _isRestoringProfile = true;
+            _globalKeyboardHook?.Stop();
+            _globalMouseHook?.Stop();
+            ClickThroughManager.Instance.PauseHook();
+
+            KickAllCharacters();
+
+            double screenWidth = SystemParameters.PrimaryScreenWidth;
+            int minX = 50;
+            int maxX = Math.Max(minX, (int)screenWidth - 200);
+
+            foreach (var charItem in profile.Characters)
+            {
+                if (string.IsNullOrWhiteSpace(charItem.CharacterName)) continue;
+                double randomX = Random.Shared.Next(minX, maxX);
+                SpawnCharacter(charItem.CharacterName, randomX, charItem);
+            }
+
+            RestoreBongoProfile(profile.BongoState);
+        }
+        finally
+        {
+            _isRestoringProfile = false;
+            if (!IsAllHidden && _hasCompletedStartup)
+            {
+                ClickThroughManager.Instance.ResumeHook();
+                if (_settings.Bongo.IsEnabled && _bongoWindow != null && _bongoWindow.IsVisible)
+                {
+                    if (_globalKeyboardHook is { IsActive: false }) _globalKeyboardHook.Start();
+                    if (_globalMouseHook is { IsActive: false }) _globalMouseHook.Start();
+                }
+            }
+            SaveAutoSaveProfile();
         }
     }
 
@@ -1421,48 +1463,7 @@ public partial class App : Application
             return;
         }
 
-        if (IsAllHidden)
-        {
-            UnhideAllCharacters(skipBongoResume: profile.BongoState != null);
-        }
-
-        try
-        {
-            _isRestoringProfile = true;
-            _globalKeyboardHook?.Stop();
-            _globalMouseHook?.Stop();
-            ClickThroughManager.Instance.PauseHook();
-
-            // Clear existing characters (replace mode)
-            KickAllCharacters();
-
-            double screenWidth = SystemParameters.PrimaryScreenWidth;
-            int minX = 50;
-            int maxX = Math.Max(minX, (int)screenWidth - 200);
-
-            foreach (var charItem in profile.Characters)
-            {
-                if (string.IsNullOrWhiteSpace(charItem.CharacterName)) continue;
-                double randomX = Random.Shared.Next(minX, maxX);
-                SpawnCharacter(charItem.CharacterName, randomX, charItem);
-            }
-
-            RestoreBongoProfile(profile.BongoState);
-        }
-        finally
-        {
-            _isRestoringProfile = false;
-            if (!IsAllHidden && _hasCompletedStartup)
-            {
-                ClickThroughManager.Instance.ResumeHook();
-                if (_settings.Bongo.IsEnabled && _bongoWindow != null && _bongoWindow.IsVisible)
-                {
-                    if (_globalKeyboardHook is { IsActive: false }) _globalKeyboardHook.Start();
-                    if (_globalMouseHook is { IsActive: false }) _globalMouseHook.Start();
-                }
-            }
-            SaveAutoSaveProfile();
-        }
+        ReplaceSceneWithProfile(profile);
 
         string bongoMsg = profile.BongoState != null ? "（含 Bongo 打字pet）" : string.Empty;
         string msg = $"成功匯入 {profile.Characters.Count} 個角色{bongoMsg}！";
@@ -1592,47 +1593,7 @@ public partial class App : Application
             (isManual ? $", Foreground={NativeMethods.GetForegroundWindowClassNameSafe()}, {FormatAllPetsDiagnosticSummary()}" : string.Empty),
             "App.AutoSave");
 
-        if (IsAllHidden)
-        {
-            UnhideAllCharacters(skipBongoResume: profile.BongoState != null);
-        }
-
-        try
-        {
-            _isRestoringProfile = true;
-            _globalKeyboardHook?.Stop();
-            _globalMouseHook?.Stop();
-            ClickThroughManager.Instance.PauseHook();
-
-            KickAllCharacters();
-
-            double screenWidth = SystemParameters.PrimaryScreenWidth;
-            int minX = 50;
-            int maxX = Math.Max(minX, (int)screenWidth - 200);
-
-            foreach (var charItem in profile.Characters)
-            {
-                if (string.IsNullOrWhiteSpace(charItem.CharacterName)) continue;
-                double randomX = Random.Shared.Next(minX, maxX);
-                SpawnCharacter(charItem.CharacterName, randomX, charItem);
-            }
-
-            RestoreBongoProfile(profile.BongoState);
-        }
-        finally
-        {
-            _isRestoringProfile = false;
-            if (!IsAllHidden && _hasCompletedStartup)
-            {
-                ClickThroughManager.Instance.ResumeHook();
-                if (_settings.Bongo.IsEnabled && _bongoWindow != null && _bongoWindow.IsVisible)
-                {
-                    if (_globalKeyboardHook is { IsActive: false }) _globalKeyboardHook.Start();
-                    if (_globalMouseHook is { IsActive: false }) _globalMouseHook.Start();
-                }
-            }
-            SaveAutoSaveProfile();
-        }
+        ReplaceSceneWithProfile(profile);
 
         CrashLogger.Info(
             $"RestoreAutoSaveProfile completed. IsManual={isManual}, Bongo=({_bongoWindow?.FormatDiagnosticState() ?? "null"})",
@@ -1685,14 +1646,8 @@ public partial class App : Application
         return $"LiveCharacters={_instances.Count} [{charsSummary}], Bongo=({bongoSummary})";
     }
 
-    public void BringAllPetsToFront(string reason = "Manual")
+    private void BringAllPetsToFront(string reason)
     {
-        if (!Dispatcher.CheckAccess())
-        {
-            Dispatcher.BeginInvoke(() => BringAllPetsToFront(reason));
-            return;
-        }
-
         if (_isShuttingDown) return;
 
         CrashLogger.Info(
