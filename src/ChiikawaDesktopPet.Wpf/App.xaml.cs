@@ -1550,6 +1550,19 @@ public partial class App : Application
             return false;
         }
 
+        if (profile == null)
+        {
+            try
+            {
+                string backupPath = ProfileManager.BackupUnreadableFile(autoSavePath);
+                CrashLogger.Warn($"AutoSave profile unreadable, backed up to {backupPath}.", "App.AutoSave");
+            }
+            catch (Exception ex)
+            {
+                CrashLogger.Log(ex, "App.RestoreAutoSaveProfile.Backup");
+            }
+        }
+
         if (profile == null || (profile.Characters.Count == 0 && profile.BongoState == null))
         {
             CrashLogger.Warn($"AutoSave profile is empty or invalid at {autoSavePath} (IsManual={isManual}).", "App.AutoSave");

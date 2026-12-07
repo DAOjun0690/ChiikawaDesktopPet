@@ -193,6 +193,26 @@ public class ProfileManagerTests
     }
 
     [Fact]
+    public void BackupUnreadableFile_CorruptJson_KeepsCopyBesideOriginal()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"corrupt_{Guid.NewGuid():N}.json");
+        try
+        {
+            File.WriteAllText(path, "{ not json");
+            Assert.Null(ProfileManager.LoadFromFile(path));
+
+            string backup = ProfileManager.BackupUnreadableFile(path);
+
+            Assert.Equal("{ not json", File.ReadAllText(backup));
+        }
+        finally
+        {
+            File.Delete(path);
+            File.Delete(path + ".corrupt");
+        }
+    }
+
+    [Fact]
     public void SerializeAndDeserialize_WithSavedPosition_RoundTripsSuccessfully()
     {
         var original = new PetProfile

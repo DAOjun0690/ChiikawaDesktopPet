@@ -51,4 +51,12 @@ public static class ProfileManager
             return null;
         }
     }
+
+    // 讀不到的存檔先複製保留，之後的自動存檔才不會把唯一一份覆寫掉
+    public static string BackupUnreadableFile(string path)
+    {
+        string backupPath = path + ".corrupt";
+        File.Copy(path, backupPath, overwrite: true);
+        return backupPath;
+    }
 }
