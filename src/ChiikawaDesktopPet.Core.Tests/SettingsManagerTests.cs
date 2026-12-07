@@ -204,6 +204,50 @@ public class SettingsManagerTests
     }
 
     [Fact]
+    public void Load_CorruptJson_ReturnsDefaultsAndKeepsBackup()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        string tempFile = Path.Combine(tempDir, "settings.json");
+        Directory.CreateDirectory(tempDir);
+        File.WriteAllText(tempFile, "{ \"Bongo\": { \"TotalBananasEaten\": 999");
+
+        try
+        {
+            var settings = SettingsManager.Load(tempFile);
+
+            Assert.Equal(0, settings.Bongo.TotalBananasEaten);
+            Assert.Contains("999", File.ReadAllText(tempFile + ".corrupt"));
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Load_LockedFileReleasedDuringRetry_ReadsSettings()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        string tempFile = Path.Combine(tempDir, "settings.json");
+        Directory.CreateDirectory(tempDir);
+        File.WriteAllText(tempFile, "{ \"Bongo\": { \"TotalBananasEaten\": 999 } }");
+
+        try
+        {
+            var lockStream = new FileStream(tempFile, FileMode.Open, FileAccess.Read, FileShare.None);
+            _ = Task.Delay(100).ContinueWith(_ => lockStream.Dispose());
+
+            var settings = SettingsManager.Load(tempFile);
+
+            Assert.Equal(999, settings.Bongo.TotalBananasEaten);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Load_EmptyFile_CleansUpAndReturnsDefaultSettings()
     {
         string tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));

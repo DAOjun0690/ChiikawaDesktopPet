@@ -38,7 +38,7 @@ public static class ProfileManager
         if (!File.Exists(path)) return null;
         try
         {
-            string json = File.ReadAllText(path);
+            string json = SettingsManager.ReadAllTextWithRetry(path);
             return Deserialize(json);
         }
         catch (Exception)

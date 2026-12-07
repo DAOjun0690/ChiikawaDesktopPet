@@ -3,6 +3,7 @@ using System;
 using System.IO;
 using System.Text;
 using System.Text.Json;
+using System.Threading;
 
 namespace ChiikawaDesktopPet.Core;
 
@@ -162,7 +163,7 @@ public static class SettingsManager
                     return new AppSettings();
                 }
 
-                string json = File.ReadAllText(path);
+                string json = ReadAllTextWithRetry(path);
                 if (string.IsNullOrWhiteSpace(json))
                 {
                     try { File.Delete(path); } catch { }
@@ -174,7 +175,25 @@ public static class SettingsManager
         }
         catch
         {
+            // 讀不到就沿用預設值，但先保留原檔：之後的 Save 會覆寫它，香蕉累計等統計會歸零
+            try { ProfileManager.BackupUnreadableFile(path); } catch { }
             return new AppSettings();
+        }
+    }
+
+    // 防毒、OneDrive 同步常在開機時短暫鎖檔，重試幾次再判定讀取失敗
+    internal static string ReadAllTextWithRetry(string path)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            try
+            {
+                return File.ReadAllText(path);
+            }
+            catch (IOException) when (attempt < 2)
+            {
+                Thread.Sleep(200);
+            }
         }
     }
 
