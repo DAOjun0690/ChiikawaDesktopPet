@@ -1,0 +1,428 @@
+// src/ChiikawaDesktopPet.Wpf/SelectableMarkdownBubble.cs
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Input;
+using System.Windows.Media;
+
+namespace ChiikawaDesktopPet.Wpf;
+
+/// <summary>
+/// Read-only Markdown speech bubble control based on RichTextBox that supports
+/// shrink-to-fit sizing, text selection, independent Copy/Select-All context menu,
+/// and plain-text clipboard copying mapped back to raw Markdown source.
+/// </summary>
+public class SelectableMarkdownBubble : RichTextBox
+{
+    private readonly ContextMenu _bubbleContextMenu;
+    private readonly MenuItem _copyMenuItem;
+    private readonly MenuItem _selectAllMenuItem;
+    private bool _isContextMenuOpen;
+    private bool _hadSelection;
+
+    public string RawMarkdown { get; private set; } = string.Empty;
+    public TextAlignment BubbleTextAlignment { get; private set; } = TextAlignment.Center;
+    public bool HasSelection => !Selection.IsEmpty;
+    public bool IsContextMenuOpen => _isContextMenuOpen;
+
+    public event Action? InteractionStateChanged;
+
+    /// <summary>
+    /// Exposes the rendered FlowDocument inlines for inspection and test compatibility.
+    /// </summary>
+    public IEnumerable<Inline> Inlines
+    {
+        get
+        {
+            if (Document == null) yield break;
+            foreach (var para in Document.Blocks.OfType<Paragraph>())
+            {
+                foreach (var inline in para.Inlines)
+                {
+                    yield return inline;
+                }
+            }
+        }
+    }
+
+    public SelectableMarkdownBubble()
+    {
+        IsReadOnly = true;
+        IsReadOnlyCaretVisible = false;
+        IsDocumentEnabled = true;
+        Background = Brushes.Transparent;
+        BorderThickness = new Thickness(0);
+        Padding = new Thickness(0);
+        Margin = new Thickness(0);
+        Focusable = true;
+        Cursor = Cursors.IBeam;
+        VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
+        HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
+        SelectionBrush = new SolidColorBrush(Color.FromRgb(51, 153, 255));
+        SelectionOpacity = 0.4;
+        Document = new FlowDocument
+        {
+            PagePadding = new Thickness(0)
+        };
+
+        // Override Copy command to write plain-text raw Markdown only
+        CommandBindings.Add(new CommandBinding(ApplicationCommands.Copy, OnCopyExecuted, OnCopyCanExecute));
+        CommandBindings.Add(new CommandBinding(ApplicationCommands.SelectAll, OnSelectAllExecuted, OnSelectAllCanExecute));
+
+        // Safety net: strip rich formats if WPF initiates a copy via DataObject
+        DataObject.AddCopyingHandler(this, OnDataObjectCopying);
+
+        _copyMenuItem = new MenuItem
+        {
+            Header = "複製",
+            InputGestureText = "Ctrl+C"
+        };
+        _copyMenuItem.Click += (_, _) => CopySelectionAsPlainText();
+
+        _selectAllMenuItem = new MenuItem
+        {
+            Header = "全選",
+            InputGestureText = "Ctrl+A"
+        };
+        _selectAllMenuItem.Click += (_, _) =>
+        {
+            Focus();
+            SelectAll();
+        };
+
+        _bubbleContextMenu = new ContextMenu();
+        _bubbleContextMenu.Items.Add(_copyMenuItem);
+        _bubbleContextMenu.Items.Add(_selectAllMenuItem);
+        _bubbleContextMenu.Opened += (_, _) =>
+        {
+            _isContextMenuOpen = true;
+            UpdateContextMenuItems();
+            InteractionStateChanged?.Invoke();
+        };
+        _bubbleContextMenu.Closed += (_, _) =>
+        {
+            _isContextMenuOpen = false;
+            InteractionStateChanged?.Invoke();
+        };
+
+        ContextMenu = _bubbleContextMenu;
+        ContextMenuOpening += (_, _) => UpdateContextMenuItems();
+
+        SelectionChanged += (_, _) =>
+        {
+            bool hasSelection = HasSelection;
+            if (hasSelection != _hadSelection)
+            {
+                _hadSelection = hasSelection;
+                InteractionStateChanged?.Invoke();
+            }
+        };
+    }
+
+    public void RenderMarkdown(
+        string? markdownText,
+        double baseFontSize = 13.0,
+        TextAlignment alignment = TextAlignment.Center,
+        double maxImageWidth = 260.0,
+        double maxImageHeight = 200.0,
+        Action? onImageLoaded = null,
+        Action<int>? onCheckboxToggled = null)
+    {
+        RawMarkdown = markdownText ?? string.Empty;
+        BubbleTextAlignment = alignment;
+        FontSize = baseFontSize;
+
+        var doc = new FlowDocument
+        {
+            PagePadding = new Thickness(0),
+            FontFamily = FontFamily,
+            FontSize = baseFontSize,
+            Foreground = Foreground,
+            TextAlignment = alignment
+        };
+
+        MarkdownBubbleRenderer.Render(
+            doc,
+            markdownText,
+            baseFontSize,
+            alignment,
+            maxImageWidth,
+            maxImageHeight,
+            onImageLoaded,
+            onCheckboxToggled);
+
+        Document = doc;
+        ClearSelection();
+        InvalidateMeasure();
+    }
+
+    public void ClearSelection()
+    {
+        if (Document != null && !Selection.IsEmpty)
+        {
+            Selection.Select(Document.ContentStart, Document.ContentStart);
+        }
+    }
+
+    public string GetSelectedMarkdownText()
+    {
+        if (Document == null || Selection.IsEmpty)
+        {
+            return string.Empty;
+        }
+
+        return MarkdownBubbleRenderer.ExtractMarkdownForSelection(
+            Document,
+            Selection.Start,
+            Selection.End,
+            RawMarkdown);
+    }
+
+    public bool CopySelectionAsPlainText()
+    {
+        string text = GetSelectedMarkdownText();
+        if (string.IsNullOrEmpty(text))
+        {
+            return false;
+        }
+
+        return TrySetClipboardPlainText(text);
+    }
+
+    public void OpenBubbleContextMenu()
+    {
+        UpdateContextMenuItems();
+        _bubbleContextMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
+        _bubbleContextMenu.IsOpen = true;
+    }
+
+    public static bool IsElementInside(object? source, DependencyObject ancestor)
+    {
+        var current = source as DependencyObject;
+        while (current != null)
+        {
+            if (ReferenceEquals(current, ancestor))
+            {
+                return true;
+            }
+
+            if (current is Visual or System.Windows.Media.Media3D.Visual3D)
+            {
+                current = VisualTreeHelper.GetParent(current);
+            }
+            else
+            {
+                current = LogicalTreeHelper.GetParent(current);
+            }
+        }
+        return false;
+    }
+
+    private void UpdateContextMenuItems()
+    {
+        _copyMenuItem.IsEnabled = HasSelection;
+        _selectAllMenuItem.IsEnabled = !string.IsNullOrEmpty(RawMarkdown);
+    }
+
+    private void OnCopyCanExecute(object sender, CanExecuteRoutedEventArgs e)
+    {
+        e.CanExecute = HasSelection;
+        e.Handled = true;
+    }
+
+    private void OnCopyExecuted(object sender, ExecutedRoutedEventArgs e)
+    {
+        CopySelectionAsPlainText();
+        e.Handled = true;
+    }
+
+    private void OnSelectAllCanExecute(object sender, CanExecuteRoutedEventArgs e)
+    {
+        e.CanExecute = !string.IsNullOrEmpty(RawMarkdown);
+        e.Handled = true;
+    }
+
+    private void OnSelectAllExecuted(object sender, ExecutedRoutedEventArgs e)
+    {
+        SelectAll();
+        e.Handled = true;
+    }
+
+    private void OnDataObjectCopying(object sender, DataObjectCopyingEventArgs e)
+    {
+        string plainText = GetSelectedMarkdownText();
+        e.CancelCommand();
+        e.Handled = true;
+
+        if (!string.IsNullOrEmpty(plainText))
+        {
+            TrySetClipboardPlainText(plainText);
+        }
+    }
+
+    protected override void OnPreviewMouseLeftButtonDown(MouseButtonEventArgs e)
+    {
+        // Let clicks inside the bubble focus this control so Ctrl+C / Ctrl+A work immediately
+        if (!IsKeyboardFocusWithin)
+        {
+            Focus();
+        }
+        base.OnPreviewMouseLeftButtonDown(e);
+    }
+
+    protected override void OnPreviewMouseRightButtonDown(MouseButtonEventArgs e)
+    {
+        // Preserve existing text selection when right-clicking to open the Copy/Select-All menu
+        if (!IsKeyboardFocusWithin)
+        {
+            Focus();
+        }
+        base.OnPreviewMouseRightButtonDown(e);
+    }
+
+    protected override Size MeasureOverride(Size constraint)
+    {
+        if (Document == null)
+        {
+            return base.MeasureOverride(constraint);
+        }
+
+        double maxWidth = double.IsInfinity(constraint.Width) || double.IsNaN(constraint.Width)
+            ? 360.0
+            : Math.Max(1.0, constraint.Width);
+
+        double naturalWidth = MeasureNaturalContentWidth(maxWidth);
+        // Add a small buffer so subpixel rounding / caret width never causes premature line wrapping
+        double targetWidth = Math.Min(maxWidth, Math.Max(1.0, Math.Ceiling(naturalWidth) + 6.0));
+
+        Document.PageWidth = targetWidth;
+        var measured = base.MeasureOverride(new Size(targetWidth, constraint.Height));
+        return new Size(Math.Min(targetWidth, measured.Width), measured.Height);
+    }
+
+    private double MeasureNaturalContentWidth(double maxWidth)
+    {
+        double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        double maxLineWidth = 0.0;
+
+        foreach (var block in Document.Blocks)
+        {
+            if (block is Paragraph para)
+            {
+                double currentLineWidth = 0.0;
+                MeasureInlinesWidth(
+                    para.Inlines,
+                    para.FontFamily ?? FontFamily,
+                    para.FontStyle,
+                    para.FontWeight,
+                    para.FontStretch,
+                    para.FontSize > 0 ? para.FontSize : FontSize,
+                    maxWidth,
+                    dpi,
+                    ref currentLineWidth,
+                    ref maxLineWidth);
+                if (currentLineWidth > maxLineWidth)
+                {
+                    maxLineWidth = currentLineWidth;
+                }
+            }
+        }
+
+        return maxLineWidth;
+    }
+
+    private static void MeasureInlinesWidth(
+        InlineCollection inlines,
+        FontFamily fontFamily,
+        FontStyle fontStyle,
+        FontWeight fontWeight,
+        FontStretch fontStretch,
+        double fontSize,
+        double maxWidth,
+        double dpi,
+        ref double currentLineWidth,
+        ref double maxLineWidth)
+    {
+        foreach (var inline in inlines)
+        {
+            switch (inline)
+            {
+                case LineBreak:
+                    if (currentLineWidth > maxLineWidth) maxLineWidth = currentLineWidth;
+                    currentLineWidth = 0.0;
+                    break;
+
+                case Run run when !string.IsNullOrEmpty(run.Text):
+                {
+                    var typeface = new Typeface(
+                        run.FontFamily ?? fontFamily,
+                        run.FontStyle,
+                        run.FontWeight,
+                        run.FontStretch);
+                    double size = run.FontSize > 0 ? run.FontSize : fontSize;
+                    var ft = new FormattedText(
+                        run.Text,
+                        CultureInfo.CurrentUICulture,
+                        FlowDirection.LeftToRight,
+                        typeface,
+                        size,
+                        Brushes.Black,
+                        dpi);
+                    currentLineWidth += ft.WidthIncludingTrailingWhitespace;
+                    break;
+                }
+
+                case InlineUIContainer uic when uic.Child != null:
+                {
+                    uic.Child.Measure(new Size(maxWidth, double.PositiveInfinity));
+                    double childW = uic.Child.DesiredSize.Width;
+                    if (double.IsFinite(childW))
+                    {
+                        currentLineWidth += childW;
+                    }
+                    break;
+                }
+
+                case Span span:
+                {
+                    MeasureInlinesWidth(
+                        span.Inlines,
+                        span.FontFamily ?? fontFamily,
+                        span.FontStyle,
+                        span.FontWeight,
+                        span.FontStretch,
+                        span.FontSize > 0 ? span.FontSize : fontSize,
+                        maxWidth,
+                        dpi,
+                        ref currentLineWidth,
+                        ref maxLineWidth);
+                    break;
+                }
+            }
+        }
+    }
+
+    private static bool TrySetClipboardPlainText(string text)
+    {
+        for (int attempt = 0; attempt < 3; attempt++)
+        {
+            try
+            {
+                Clipboard.SetText(text, TextDataFormat.UnicodeText);
+                return true;
+            }
+            catch (COMException)
+            {
+                if (attempt == 2) return false;
+                System.Threading.Thread.Sleep(20);
+            }
+        }
+
+        return false;
+    }
+}
