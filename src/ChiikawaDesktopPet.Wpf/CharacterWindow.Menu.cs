@@ -137,9 +137,12 @@ public partial class CharacterWindow
             {
                 Owner = this
             };
-            if (dialog.ShowDialog() == true)
+            using (App.BeginEditingDialogScope())
             {
-                SetCustomText(dialog.ResultText, dialog.ResultAlignment, dialog.ResultFontSize, dialog.ResultImageMaxWidth, dialog.ResultImageMaxHeight);
+                if (dialog.ShowDialog() == true)
+                {
+                    SetCustomText(dialog.ResultText, dialog.ResultAlignment, dialog.ResultFontSize, dialog.ResultImageMaxWidth, dialog.ResultImageMaxHeight);
+                }
             }
         };
         contextMenu.Items.Add(setQuoteItem);
@@ -178,9 +181,12 @@ public partial class CharacterWindow
             {
                 Owner = this
             };
-            if (dialog.ShowDialog() == true)
+            using (App.BeginEditingDialogScope())
             {
-                SetScaleRatio(dialog.ResultScaleRatio);
+                if (dialog.ShowDialog() == true)
+                {
+                    SetScaleRatio(dialog.ResultScaleRatio);
+                }
             }
         };
         scaleMenu.Items.Add(customScaleItem);
@@ -226,13 +232,16 @@ public partial class CharacterWindow
                 SetOpacity(previewOp, previewSync);
             };
 
-            if (dialog.ShowDialog() == true)
+            using (App.BeginEditingDialogScope())
             {
-                SetOpacity(dialog.ResultOpacity, dialog.ResultSyncBubble);
-            }
-            else
-            {
-                SetOpacity(originalOpacity, originalSync);
+                if (dialog.ShowDialog() == true)
+                {
+                    SetOpacity(dialog.ResultOpacity, dialog.ResultSyncBubble);
+                }
+                else
+                {
+                    SetOpacity(originalOpacity, originalSync);
+                }
             }
         };
         opacityMenu.Items.Add(customOpacityItem);
@@ -305,13 +314,7 @@ public partial class CharacterWindow
     internal bool IsPointInsideContextMenu(NativeMethods.POINT pt)
     {
         if (!HasOpenContextMenu) return false;
-
-        if (ContextMenuHwnd != IntPtr.Zero && NativeMethods.GetWindowRect(ContextMenuHwnd, out var rect))
-        {
-            return pt.X >= rect.Left && pt.X <= rect.Right && pt.Y >= rect.Top && pt.Y <= rect.Bottom;
-        }
-
-        return false;
+        return NativeMethods.IsPhysicalPointInsideWindow(ContextMenuHwnd, pt);
     }
 
     bool IClickThroughWindow.IsPointInsideContextMenu(NativeMethods.POINT pt) => IsPointInsideContextMenu(pt);

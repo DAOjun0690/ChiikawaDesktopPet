@@ -34,7 +34,37 @@ public class BongoWindowIntegrationTests
     }
 
     [Fact]
-    public void BongoWindow_Title_IsBongoTypingPet()
+    public void ComputeMonitorUnion_MixedDpiPhysicalMonitors_CoversFull4KSecondaryWithoutClamping()
+    {
+        // Primary 1920x1080 @ 100% on left + Secondary 3840x2160 @ 200% on right
+        var union = NativeMethods.ComputeMonitorUnion([
+            new System.Drawing.Rectangle(0, 0, 1920, 1080),
+            new System.Drawing.Rectangle(1920, 0, 3840, 2160)
+        ]);
+
+        Assert.Equal(new System.Drawing.Rectangle(0, 0, 5760, 2160), union);
+
+        // Moving mouse into the right/bottom half of 4K secondary must NOT prematurely clamp to 1.0
+        var (x, y) = BongoWindow.NormalizeToVirtualScreen(3840, 1080, union);
+        Assert.Equal(3840.0 / 5760.0, x, 3);
+        Assert.Equal(0.5, y, 3);
+    }
+
+    [Fact]
+    public void ComputeMonitorUnion_UpperMonitorNegativeY_IncludesNegativeBounds()
+    {
+        var union = NativeMethods.ComputeMonitorUnion([
+            new System.Drawing.Rectangle(0, 0, 1920, 1080),
+            new System.Drawing.Rectangle(0, -1080, 1920, 1080)
+        ]);
+
+        Assert.Equal(new System.Drawing.Rectangle(0, -1080, 1920, 2160), union);
+        Assert.False(BehaviorPlanner.IsWindowSqueezed(-500, -1080));
+        Assert.True(BehaviorPlanner.IsWindowSqueezed(-1080, -1080));
+    }
+
+    [Fact]
+    public void BongoWindow_Title_MatchesUnifiedAppDisplayName()
     {
         var thread = new Thread(() =>
         {
@@ -43,8 +73,8 @@ public class BongoWindowIntegrationTests
             var keyboardHook = new GlobalKeyboardHook();
             var window = new BongoWindow(config, skinManager, keyboardHook);
 
-            Assert.Equal("Bongo 打字pet", window.Title);
-            window.Close();
+            Assert.Equal(AppVersionInfo.DisplayName, window.Title);
+            window.ForceClose();
         });
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();

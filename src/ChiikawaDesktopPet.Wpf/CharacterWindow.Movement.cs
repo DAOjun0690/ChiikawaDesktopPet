@@ -88,8 +88,9 @@ public partial class CharacterWindow
         double winTopDip = rect.Top * scale;
         double winRightDip = rect.Right * scale;
 
-        // Squeezed against the top of the monitor / screen
-        if (BehaviorPlanner.IsWindowSqueezed((int)winTopDip, 0))
+        // Squeezed against the top of the target window's monitor (supports upper monitors with negative Y)
+        int monitorTopDip = (int)(System.Windows.Forms.Screen.FromHandle(hwnd).WorkingArea.Top * scale);
+        if (BehaviorPlanner.IsWindowSqueezed((int)winTopDip, monitorTopDip))
         {
             DetachAndFall();
             return;

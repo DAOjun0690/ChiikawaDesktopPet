@@ -185,12 +185,9 @@ public sealed class ClickThroughManager
             IntPtr hwnd = window.Handle;
             if (hwnd == IntPtr.Zero) continue;
 
-            if (NativeMethods.GetWindowRect(hwnd, out var rect))
+            if (NativeMethods.IsPhysicalPointInsideWindow(hwnd, pt))
             {
-                if (pt.X >= rect.Left && pt.X <= rect.Right && pt.Y >= rect.Top && pt.Y <= rect.Bottom)
-                {
-                    return window;
-                }
+                return window;
             }
         }
 

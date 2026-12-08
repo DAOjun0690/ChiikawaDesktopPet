@@ -153,11 +153,42 @@ internal static partial class NativeMethods
 
         if (DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, out RECT dwmRect, Marshal.SizeOf<RECT>()) == 0)
         {
-            bounds = dwmRect;
-            return true;
+            // DWMWA_EXTENDED_FRAME_BOUNDS 回傳原始實體像素；轉回目前行程（System DPI Aware）邏輯座標系以與 GetWindowRect / WPF DIP 一致
+            var topLeft = new POINT { X = dwmRect.Left, Y = dwmRect.Top };
+            var bottomRight = new POINT { X = dwmRect.Right, Y = dwmRect.Bottom };
+            if (PhysicalToLogicalPointForPerMonitorDPI(hwnd, ref topLeft) &&
+                PhysicalToLogicalPointForPerMonitorDPI(hwnd, ref bottomRight) &&
+                bottomRight.X > topLeft.X && bottomRight.Y > topLeft.Y)
+            {
+                bounds = new RECT
+                {
+                    Left = topLeft.X,
+                    Top = topLeft.Y,
+                    Right = bottomRight.X,
+                    Bottom = bottomRight.Y
+                };
+                return true;
+            }
         }
 
         return GetWindowRect(hwnd, out bounds);
+    }
+
+    public static bool IsPhysicalPointInsideWindow(IntPtr hwnd, POINT physicalPoint)
+    {
+        if (hwnd == IntPtr.Zero || !GetWindowRect(hwnd, out var rect))
+        {
+            return false;
+        }
+
+        POINT logicalPoint = physicalPoint;
+        if (!PhysicalToLogicalPointForPerMonitorDPI(hwnd, ref logicalPoint))
+        {
+            logicalPoint = physicalPoint;
+        }
+
+        return logicalPoint.X >= rect.Left && logicalPoint.X <= rect.Right &&
+               logicalPoint.Y >= rect.Top && logicalPoint.Y <= rect.Bottom;
     }
 
     public static bool IsValidTargetWindow(IntPtr hwnd, IntPtr currentPetHwnd, Func<IntPtr, bool>? isPetWindowPredicate = null)
@@ -237,6 +268,27 @@ internal static partial class NativeMethods
 
     [DllImport("user32.dll", SetLastError = true)]
     public static extern IntPtr SendMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    public const int WM_QUERYENDSESSION = 0x0011;
+    public const int WM_ENDSESSION = 0x0016;
+    public const uint WM_SETICON = 0x0080;
+    public static readonly IntPtr ICON_SMALL = IntPtr.Zero;
+    public static readonly IntPtr ICON_BIG = new(1);
+
+    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool ShutdownBlockReasonCreate(IntPtr hWnd, string pwszReason);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool ShutdownBlockReasonDestroy(IntPtr hWnd);
+
+    public static void SetWindowIcon(IntPtr hwnd, IntPtr hIcon)
+    {
+        if (hwnd == IntPtr.Zero || hIcon == IntPtr.Zero) return;
+        SendMessage(hwnd, WM_SETICON, ICON_SMALL, hIcon);
+        SendMessage(hwnd, WM_SETICON, ICON_BIG, hIcon);
+    }
 
     [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Auto)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -572,5 +624,121 @@ internal static partial class NativeMethods
         bool cloaked = IsWindowCloaked(hwnd);
         string obscured = TryFindObstructingWindowAbove(hwnd, out var aboveClass) ? aboveClass! : "None";
         return $"Win32Vis={win32Visible}, Iconic={iconic}, Topmost={topmost}, Cloaked={cloaked}, Above={obscured}";
+    }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool PhysicalToLogicalPointForPerMonitorDPI(IntPtr hWnd, ref POINT lpPoint);
+
+    private const int ENUM_CURRENT_SETTINGS = -1;
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct DEVMODE
+    {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+        public string dmDeviceName;
+        public ushort dmSpecVersion;
+        public ushort dmDriverVersion;
+        public ushort dmSize;
+        public ushort dmDriverExtra;
+        public uint dmFields;
+        public int dmPositionX;
+        public int dmPositionY;
+        public uint dmDisplayOrientation;
+        public uint dmDisplayFixedOutput;
+        public short dmColor;
+        public short dmDuplex;
+        public short dmYResolution;
+        public short dmTTOption;
+        public short dmCollate;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+        public string dmFormName;
+        public ushort dmLogPixels;
+        public uint dmBitsPerPel;
+        public uint dmPelsWidth;
+        public uint dmPelsHeight;
+        public uint dmDisplayFlags;
+        public uint dmDisplayFrequency;
+        public uint dmICMMethod;
+        public uint dmICMIntent;
+        public uint dmMediaType;
+        public uint dmDitherType;
+        public uint dmReserved1;
+        public uint dmReserved2;
+        public uint dmPanningWidth;
+        public uint dmPanningHeight;
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool EnumDisplaySettings(string lpszDeviceName, int iModeNum, ref DEVMODE lpDevMode);
+
+    private static System.Drawing.Rectangle? _cachedPhysicalVirtualScreen;
+
+    public static void InvalidatePhysicalVirtualScreenCache()
+    {
+        _cachedPhysicalVirtualScreen = null;
+    }
+
+    // 透過 EnumDisplaySettings 取得各螢幕真實實體像素位置與解析度的聯集，不受 System DPI Aware 虛擬化影響（對應 WH_MOUSE_LL 實體座標）
+    public static System.Drawing.Rectangle GetPhysicalVirtualScreenBounds()
+    {
+        if (_cachedPhysicalVirtualScreen is { } cached)
+        {
+            return cached;
+        }
+
+        var physicalMonitors = new System.Collections.Generic.List<System.Drawing.Rectangle>();
+        try
+        {
+            foreach (var screen in System.Windows.Forms.Screen.AllScreens)
+            {
+                var devMode = new DEVMODE { dmSize = (ushort)Marshal.SizeOf<DEVMODE>() };
+                if (EnumDisplaySettings(screen.DeviceName, ENUM_CURRENT_SETTINGS, ref devMode) &&
+                    devMode.dmPelsWidth > 0 && devMode.dmPelsHeight > 0)
+                {
+                    physicalMonitors.Add(new System.Drawing.Rectangle(
+                        devMode.dmPositionX,
+                        devMode.dmPositionY,
+                        (int)devMode.dmPelsWidth,
+                        (int)devMode.dmPelsHeight));
+                }
+            }
+        }
+        catch
+        {
+            // Fall back to SystemInformation.VirtualScreen
+        }
+
+        var bounds = physicalMonitors.Count > 0
+            ? ComputeMonitorUnion(physicalMonitors)
+            : System.Windows.Forms.SystemInformation.VirtualScreen;
+
+        _cachedPhysicalVirtualScreen = bounds;
+        return bounds;
+    }
+
+    internal static System.Drawing.Rectangle ComputeMonitorUnion(System.Collections.Generic.IReadOnlyList<System.Drawing.Rectangle> monitors)
+    {
+        if (monitors.Count == 0)
+        {
+            return System.Drawing.Rectangle.Empty;
+        }
+
+        int minLeft = monitors[0].Left;
+        int minTop = monitors[0].Top;
+        int maxRight = monitors[0].Right;
+        int maxBottom = monitors[0].Bottom;
+
+        for (int i = 1; i < monitors.Count; i++)
+        {
+            var m = monitors[i];
+            if (m.Left < minLeft) minLeft = m.Left;
+            if (m.Top < minTop) minTop = m.Top;
+            if (m.Right > maxRight) maxRight = m.Right;
+            if (m.Bottom > maxBottom) maxBottom = m.Bottom;
+        }
+
+        return new System.Drawing.Rectangle(minLeft, minTop, maxRight - minLeft, maxBottom - minTop);
     }
 }
