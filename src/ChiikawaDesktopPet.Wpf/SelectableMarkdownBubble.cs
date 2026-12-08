@@ -64,7 +64,6 @@ public class SelectableMarkdownBubble : RichTextBox
         HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
         SelectionBrush = new SolidColorBrush(Color.FromRgb(51, 153, 255));
         SelectionOpacity = 0.4;
-        Template = CreateMinimalTemplate();
         Document = new FlowDocument
         {
             PagePadding = new Thickness(0)
@@ -318,21 +317,6 @@ public class SelectableMarkdownBubble : RichTextBox
         Document.PageWidth = targetWidth;
         var measured = base.MeasureOverride(new Size(targetWidth, constraint.Height));
         return new Size(Math.Min(targetWidth, measured.Width), measured.Height);
-    }
-
-    private static ControlTemplate CreateMinimalTemplate()
-    {
-        var template = new ControlTemplate(typeof(RichTextBox));
-        var scrollViewer = new FrameworkElementFactory(typeof(ScrollViewer))
-        {
-            Name = "PART_ContentHost"
-        };
-        scrollViewer.SetValue(FocusableProperty, false);
-        scrollViewer.SetValue(PaddingProperty, new Thickness(0));
-        scrollViewer.SetValue(MarginProperty, new Thickness(0));
-        template.VisualTree = scrollViewer;
-        template.Seal();
-        return template;
     }
 
     private double MeasureNaturalContentWidth(double maxWidth)
