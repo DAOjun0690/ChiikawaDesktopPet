@@ -26,7 +26,6 @@ public class SelectableMarkdownBubble : RichTextBox
     private bool _hadSelection;
 
     public string RawMarkdown { get; private set; } = string.Empty;
-    public TextAlignment BubbleTextAlignment { get; private set; } = TextAlignment.Center;
     public bool HasSelection => !Selection.IsEmpty;
     public bool IsContextMenuOpen => _isContextMenuOpen;
 
@@ -134,7 +133,6 @@ public class SelectableMarkdownBubble : RichTextBox
         Action<int>? onCheckboxToggled = null)
     {
         RawMarkdown = markdownText ?? string.Empty;
-        BubbleTextAlignment = alignment;
         FontSize = baseFontSize;
 
         var doc = new FlowDocument
