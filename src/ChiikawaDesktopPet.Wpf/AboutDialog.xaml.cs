@@ -16,6 +16,7 @@ public partial class AboutDialog : Window
     public AboutDialog(AppVersionInfo versionInfo)
     {
         InitializeComponent();
+        App.ApplyWindowIcon(this);
         _versionInfo = versionInfo ?? throw new ArgumentNullException(nameof(versionInfo));
 
         VersionValueText.Text = _versionInfo.FullDisplayVersion;

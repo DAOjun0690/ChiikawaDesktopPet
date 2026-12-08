@@ -81,6 +81,8 @@ public partial class CharacterWindow : Window, IClickThroughWindow
     private bool _alwaysShowBubble;
     public bool AlwaysShowBubble => _alwaysShowBubble;
     private readonly DispatcherTimer _bubbleTimer = new();
+    private bool _bubbleTimerPausedByInteraction;
+    private int _lastBubbleDurationMs = 3500;
     private bool _pendingHideBubbleAfterJump;
     private double _jumpStartingFeetY;
     internal DispatcherTimer? TalkActionTimer { get; set; }
@@ -92,6 +94,7 @@ public partial class CharacterWindow : Window, IClickThroughWindow
         InstanceIndex = instanceIndex;
         InstanceDisplayName = instanceDisplayName ?? $"{App.GetCharacterDisplayName(CharacterName)} {instanceIndex}";
         InstanceId = $"{CharacterName}_{InstanceIndex}";
+        App.ApplyWindowIcon(this);
         _assetPackage = CharacterAssetPackage.Open(CharacterName);
 
         _characterWidth = (int)((SystemParameters.PrimaryScreenWidth / 10.0) * BaseScaleMultiplier);
@@ -120,6 +123,9 @@ public partial class CharacterWindow : Window, IClickThroughWindow
         _bubbleTimer.Tick += (_, _) => OnBubbleTimerTick();
         _windowTrackingTimer.Tick += (_, _) => OnWindowTrackingTick();
         BubbleContainer.SizeChanged += OnBubbleContainerSizeChanged;
+        BubbleBorder.MouseEnter += (_, _) => UpdateBubbleTimerPauseState();
+        BubbleBorder.MouseLeave += (_, _) => UpdateBubbleTimerPauseState();
+        BubbleText.InteractionStateChanged += UpdateBubbleTimerPauseState;
 
         MouseLeftButtonDown += OnMouseLeftButtonDown;
         MouseMove += OnMouseMove;
@@ -162,6 +168,20 @@ public partial class CharacterWindow : Window, IClickThroughWindow
     {
         try
         {
+            if (msg == NativeMethods.WM_QUERYENDSESSION)
+            {
+                bool allowShutdown = App.HandleWindowQueryEndSession();
+                handled = true;
+                return allowShutdown ? new IntPtr(1) : IntPtr.Zero;
+            }
+
+            if (msg == NativeMethods.WM_ENDSESSION)
+            {
+                App.HandleWindowEndSession(wParam != IntPtr.Zero, "CharacterWindow.WM_ENDSESSION");
+                handled = true;
+                return IntPtr.Zero;
+            }
+
             if (_clickThrough)
             {
                 if (msg == NativeMethods.WM_RBUTTONDOWN)
@@ -787,15 +807,7 @@ public partial class CharacterWindow : Window, IClickThroughWindow
             // 對話框已在顯示中，只需刷新計時器，避免重複清空/解析 Markdown 導致高度塌陷與視窗震盪
             if (!_alwaysShowBubble)
             {
-                int effectiveDuration = durationMs;
-                if (durationMs == 3500 && MarkdownBubbleRenderer.ShouldExtendDisplayDuration(CurrentDialogueText))
-                {
-                    effectiveDuration = 6000;
-                }
-
-                _bubbleTimer.Stop();
-                _bubbleTimer.Interval = TimeSpan.FromMilliseconds(effectiveDuration);
-                _bubbleTimer.Start();
+                StartOrDeferBubbleTimer(durationMs);
             }
             return;
         }
@@ -815,14 +827,60 @@ public partial class CharacterWindow : Window, IClickThroughWindow
 
         if (!_alwaysShowBubble)
         {
-            int effectiveDuration = durationMs;
-            if (durationMs == 3500 && MarkdownBubbleRenderer.ShouldExtendDisplayDuration(CurrentDialogueText))
-            {
-                effectiveDuration = 6000;
-            }
+            StartOrDeferBubbleTimer(durationMs);
+        }
+    }
 
+    internal bool IsBubbleInteractionActive =>
+        BubbleContainer.Visibility == Visibility.Visible &&
+        (BubbleBorder.IsMouseOver || BubbleText.HasSelection || BubbleText.IsContextMenuOpen);
+
+    private int GetEffectiveBubbleDurationMs(int durationMs)
+    {
+        if (durationMs == 3500 && MarkdownBubbleRenderer.ShouldExtendDisplayDuration(CurrentDialogueText))
+        {
+            return 6000;
+        }
+        return durationMs;
+    }
+
+    private void StartOrDeferBubbleTimer(int durationMs)
+    {
+        _lastBubbleDurationMs = durationMs;
+        if (IsBubbleInteractionActive)
+        {
             _bubbleTimer.Stop();
-            _bubbleTimer.Interval = TimeSpan.FromMilliseconds(effectiveDuration);
+            _bubbleTimerPausedByInteraction = true;
+            return;
+        }
+
+        _bubbleTimerPausedByInteraction = false;
+        _bubbleTimer.Stop();
+        _bubbleTimer.Interval = TimeSpan.FromMilliseconds(GetEffectiveBubbleDurationMs(durationMs));
+        _bubbleTimer.Start();
+    }
+
+    private void UpdateBubbleTimerPauseState()
+    {
+        if (_alwaysShowBubble || BubbleContainer.Visibility != Visibility.Visible)
+        {
+            _bubbleTimerPausedByInteraction = false;
+            return;
+        }
+
+        if (IsBubbleInteractionActive)
+        {
+            if (_bubbleTimer.IsEnabled)
+            {
+                _bubbleTimer.Stop();
+                _bubbleTimerPausedByInteraction = true;
+            }
+        }
+        else if (_bubbleTimerPausedByInteraction)
+        {
+            _bubbleTimerPausedByInteraction = false;
+            _bubbleTimer.Stop();
+            _bubbleTimer.Interval = TimeSpan.FromMilliseconds(GetEffectiveBubbleDurationMs(_lastBubbleDurationMs));
             _bubbleTimer.Start();
         }
     }
@@ -830,7 +888,10 @@ public partial class CharacterWindow : Window, IClickThroughWindow
     public void HideSpeechBubble()
     {
         _bubbleTimer.Stop();
+        _bubbleTimerPausedByInteraction = false;
         if (_alwaysShowBubble) return;
+
+        BubbleText.ClearSelection();
 
         if (BubbleContainer.Visibility == Visibility.Visible)
         {
@@ -931,8 +992,7 @@ public partial class CharacterWindow : Window, IClickThroughWindow
     {
         BubbleBorder.MaxWidth = Math.Max(320, DialogueImageMaxWidth + 40);
         BubbleScrollViewer?.ScrollToTop();
-        MarkdownBubbleRenderer.Render(
-            BubbleText,
+        BubbleText.RenderMarkdown(
             CurrentDialogueText,
             DialogueFontSize,
             DialogueAlignment,
@@ -968,6 +1028,11 @@ public partial class CharacterWindow : Window, IClickThroughWindow
     private void OnBubbleTimerTick()
     {
         _bubbleTimer.Stop();
+        if (IsBubbleInteractionActive)
+        {
+            _bubbleTimerPausedByInteraction = true;
+            return;
+        }
         if (_isJumping)
         {
             _pendingHideBubbleAfterJump = true;
@@ -1371,6 +1436,8 @@ public partial class CharacterWindow : Window, IClickThroughWindow
 
     public void EnterInteractionState()
     {
+        if (_isShuttingDown || IsPetHidden || _isSystemSuspended || !IsLoaded) return;
+
         _isInteracting = true;
         _pendingHideBubbleAfterJump = false;
         TalkActionTimer?.Stop();
@@ -1391,6 +1458,11 @@ public partial class CharacterWindow : Window, IClickThroughWindow
         _attachedHwnd = null;
         _windowTrackingTimer.Stop();
 
+        if (_isShuttingDown || !IsLoaded || IsPetHidden || _isSystemSuspended)
+        {
+            return;
+        }
+
         Left = reappearPos.X;
         Show();
         EnterIdleState();
@@ -1403,6 +1475,29 @@ public partial class CharacterWindow : Window, IClickThroughWindow
         Top = (bottom * dipScale) - Height;
 
         ClampToScreen();
+    }
+
+    internal void CancelInteractionState()
+    {
+        bool wasInteracting = _isInteracting;
+        _isInteracting = false;
+        _isFalling = false;
+        _isWalking = false;
+        _isJumping = false;
+        BeginAnimation(LeftProperty, null);
+        BeginAnimation(TopProperty, null);
+
+        if (_isShuttingDown || !IsLoaded || IsPetHidden || _isSystemSuspended)
+        {
+            return;
+        }
+
+        if (wasInteracting || !IsVisible)
+        {
+            Show();
+            EnterIdleState();
+            ClampToScreen();
+        }
     }
 
     public void HidePet()
@@ -1564,9 +1659,13 @@ public partial class CharacterWindow : Window, IClickThroughWindow
         RefreshVisualSurface(clamp: true);
     }
 
+    internal bool PreventUserClose { get; set; }
+    internal bool IsShuttingDown => _isShuttingDown;
+
     public void Shutdown()
     {
         _isShuttingDown = true;
+        PreventUserClose = false;
         ClickThroughManager.Instance.Unregister(this);
         InteractionCoordinator.Instance.UnregisterPet(this);
         var hwnd = new WindowInteropHelper(this).Handle;
@@ -1587,18 +1686,38 @@ public partial class CharacterWindow : Window, IClickThroughWindow
             ContextMenu.IsOpen = false;
             ContextMenu = null;
         }
-        _windowTrackingTimer.Stop();
+        StopAllTimers();
         _attachedHwnd = null;
+        Close();
+    }
+
+    private void StopAllTimers()
+    {
+        _windowTrackingTimer.Stop();
         _idleTimer.Stop();
         _frameTimer.Stop();
         _holdTimer.Stop();
         _bubbleTimer.Stop();
         TalkActionTimer?.Stop();
-        Close();
+        TalkActionTimer = null;
+        TimedAnimationTimer?.Stop();
+        TimedAnimationTimer = null;
+    }
+
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        if (PreventUserClose && !_isShuttingDown)
+        {
+            e.Cancel = true;
+            return;
+        }
+        base.OnClosing(e);
     }
 
     protected override void OnClosed(EventArgs e)
     {
+        _isShuttingDown = true;
+        StopAllTimers();
         ClickThroughManager.Instance.Unregister(this);
         InteractionCoordinator.Instance.UnregisterPet(this);
         _assetPackage.Dispose();

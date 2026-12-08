@@ -11,6 +11,7 @@ using System.Windows;
 using System.Windows.Forms;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using ChiikawaDesktopPet.Core;
 using Application = System.Windows.Application;
 using MenuItem = System.Windows.Forms.ToolStripMenuItem;
@@ -386,16 +387,104 @@ public partial class App : Application
     private System.Windows.Threading.DispatcherTimer? _resumeDelayTimer;
     private System.Windows.Threading.DispatcherTimer? _zOrderWatchdogTimer;
     private static readonly TimeSpan ZOrderWatchdogInterval = TimeSpan.FromSeconds(4);
+    private bool _settingsLoadLocked;
+    private bool _autoSaveLoadLocked;
+    private ShutdownSessionCoordinator? _shutdownCoordinator;
+    [ThreadStatic]
+    private static ImageSource? _cachedWindowIcon;
+    [ThreadStatic]
+    private static bool _windowIconLoaded;
+
+    private sealed class NoOpDisposable : IDisposable
+    {
+        public static readonly NoOpDisposable Instance = new();
+        public void Dispose() { }
+    }
+
+    public static ImageSource? GetWindowIcon()
+    {
+        if (_windowIconLoaded) return _cachedWindowIcon;
+        _windowIconLoaded = true;
+
+        try
+        {
+            string icoPath = Path.Combine(AppContext.BaseDirectory, "assets", "app.ico");
+            if (File.Exists(icoPath))
+            {
+                var frame = BitmapFrame.Create(new Uri(icoPath, UriKind.Absolute), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+                frame.Freeze();
+                _cachedWindowIcon = frame;
+                return _cachedWindowIcon;
+            }
+
+            var packUri = new Uri("pack://application:,,,/ChiikawaDesktopPet;component/app.ico", UriKind.Absolute);
+            var resourceFrame = BitmapFrame.Create(packUri, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+            resourceFrame.Freeze();
+            _cachedWindowIcon = resourceFrame;
+            return _cachedWindowIcon;
+        }
+        catch (Exception ex)
+        {
+            CrashLogger.Log(ex, "App.GetWindowIcon");
+            return null;
+        }
+    }
+
+    internal static void ApplyWindowIcon(Window window)
+    {
+        if (window == null) return;
+        var icon = GetWindowIcon();
+        if (icon != null)
+        {
+            window.Icon = icon;
+        }
+    }
+
+    internal static IDisposable BeginEditingDialogScope() =>
+        (Current as App)?._shutdownCoordinator?.BeginEditingDialogScope() ?? NoOpDisposable.Instance;
+
+    internal static bool HandleWindowQueryEndSession() =>
+        (Current as App)?._shutdownCoordinator?.HandleQueryEndSession() ?? true;
+
+    internal static void HandleWindowEndSession(bool sessionEnding, string source) =>
+        (Current as App)?._shutdownCoordinator?.HandleEndSession(sessionEnding, source);
 
     protected override void OnStartup(StartupEventArgs e)
     {
         var startupSw = System.Diagnostics.Stopwatch.StartNew();
         _startupTime = DateTime.Now;
         base.OnStartup(e);
+        _shutdownCoordinator = new ShutdownSessionCoordinator(
+            createBlockReason: reason =>
+            {
+                if (_hotkeyHwndSource != null && _hotkeyHwndSource.Handle != IntPtr.Zero)
+                {
+                    NativeMethods.ShutdownBlockReasonCreate(_hotkeyHwndSource.Handle, reason);
+                }
+            },
+            destroyBlockReason: () =>
+            {
+                if (_hotkeyHwndSource != null && _hotkeyHwndSource.Handle != IntPtr.Zero)
+                {
+                    NativeMethods.ShutdownBlockReasonDestroy(_hotkeyHwndSource.Handle);
+                }
+            },
+            performAutoSave: PerformShutdownAutoSave,
+            requestFastShutdown: () => RequestCleanShutdown("WM_ENDSESSION"));
         SetupGlobalExceptionHandling();
         CrashLogger.Info($"App started. Version: {AppVersionInfo.Current.FormatLogSummary()}, PID: {Environment.ProcessId}, OS: {Environment.OSVersion}, DotNet: {Environment.Version}, Args: {string.Join(" ", e.Args)}", "App.OnStartup");
 
-        _settings = SettingsManager.Load();
+        var (loadedSettings, settingsStatus) = SettingsManager.LoadWithStatus();
+        _settings = loadedSettings;
+        if (settingsStatus == PersistenceLoadStatus.LockedOrIoError)
+        {
+            _settingsLoadLocked = true;
+            CrashLogger.Warn("settings.json could not be read due to lock/IO error; write-back protection enabled to prevent overwriting existing stats.", "App.OnStartup");
+        }
+        else if (settingsStatus == PersistenceLoadStatus.Corrupt)
+        {
+            CrashLogger.Warn("settings.json was corrupt; backed up as .corrupt and fell back to default settings.", "App.OnStartup");
+        }
         if (_settings.SoftwareRendering)
         {
             RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
@@ -513,7 +602,7 @@ public partial class App : Application
                 _bongoWindow?.HideBongo();
             }
             _settings.Bongo.IsEnabled = _toggleBongoItem.Checked;
-            SettingsManager.Save(_settings);
+            SaveSettingsSafe();
             ScheduleAutoSave();
         };
         _bongoMenu.DropDownItems.Add(_toggleBongoItem);
@@ -529,7 +618,7 @@ public partial class App : Application
             {
                 _bongoWindow.SetClickThrough(_clickThroughBongoItem.Checked);
                 _settings.Bongo.ClickThrough = _clickThroughBongoItem.Checked;
-                SettingsManager.Save(_settings);
+                SaveSettingsSafe();
                 ScheduleAutoSave();
             }
         };
@@ -585,7 +674,7 @@ public partial class App : Application
         {
             RenderOptions.ProcessRenderMode = softwareRenderingItem.Checked ? RenderMode.SoftwareOnly : RenderMode.Default;
             _settings.SoftwareRendering = softwareRenderingItem.Checked;
-            SettingsManager.Save(_settings);
+            SaveSettingsSafe();
             RefreshAllVisualSurfaces();
             CrashLogger.Info($"RenderMode changed to {RenderOptions.ProcessRenderMode}", "App.TrayMenu");
         };
@@ -600,7 +689,7 @@ public partial class App : Application
         {
             CharacterWindow.ConfineToCurrentMonitor = confineToMonitorItem.Checked;
             _settings.ConfineToCurrentMonitor = confineToMonitorItem.Checked;
-            SettingsManager.Save(_settings);
+            SaveSettingsSafe();
         };
         _trayContextMenu.Items.Add(confineToMonitorItem);
 
@@ -613,7 +702,7 @@ public partial class App : Application
         {
             EnableWindowsNotifications = notificationItem.Checked;
             _settings.EnableWindowsNotifications = notificationItem.Checked;
-            SettingsManager.Save(_settings);
+            SaveSettingsSafe();
         };
         _trayContextMenu.Items.Add(notificationItem);
 
@@ -625,10 +714,11 @@ public partial class App : Application
         autoSaveItem.Click += (_, _) =>
         {
             _settings.AutoSaveProfile = autoSaveItem.Checked;
-            SettingsManager.Save(_settings);
+            SaveSettingsSafe();
             if (_settings.AutoSaveProfile)
             {
-                SaveAutoSaveProfile();
+                _autoSaveLoadLocked = false;
+                SaveAutoSaveProfile(force: true);
             }
         };
         _trayContextMenu.Items.Add(autoSaveItem);
@@ -654,7 +744,7 @@ public partial class App : Application
         _trayContextMenu.Items.Add(aboutItem);
 
         var exitItem = new MenuItem("結束程式");
-        exitItem.Click += (_, _) => Shutdown();
+        exitItem.Click += (_, _) => RequestCleanShutdown("TrayMenu.Exit");
         _trayContextMenu.Items.Add(exitItem);
 
         string icoPath = Path.Combine(AppContext.BaseDirectory, "assets", "app.ico");
@@ -701,7 +791,7 @@ public partial class App : Application
 
         try
         {
-            var parameters = new HwndSourceParameters("ChiikawaPet_HotkeySink")
+            var parameters = new HwndSourceParameters(AppVersionInfo.DisplayName)
             {
                 Width = 0,
                 Height = 0,
@@ -710,6 +800,7 @@ public partial class App : Application
                 WindowStyle = 0
             };
             _hotkeyHwndSource = new HwndSource(parameters);
+            NativeMethods.SetWindowIcon(_hotkeyHwndSource.Handle, trayIcon.Handle);
             _hotkeyHwndSource.AddHook(HotkeyWndProc);
             _taskbarCreatedMessage = NativeMethods.RegisterWindowMessage("TaskbarCreated");
             NativeMethods.RegisterHotKey(_hotkeyHwndSource.Handle, HOTKEY_ID, NativeMethods.MOD_WIN | NativeMethods.MOD_ALT | NativeMethods.MOD_NOREPEAT, (uint)Keys.H);
@@ -728,7 +819,15 @@ public partial class App : Application
         bool restored = false;
         if (_settings.AutoSaveProfile)
         {
-            restored = RestoreAutoSaveProfile(isManual: false);
+            try
+            {
+                restored = RestoreAutoSaveProfile(isManual: false);
+            }
+            catch (Exception ex)
+            {
+                CrashLogger.Log(ex, "App.OnStartup.RestoreAutoSaveProfile");
+                restored = false;
+            }
         }
 
         if (!restored)
@@ -811,7 +910,19 @@ public partial class App : Application
     {
         try
         {
-            if (msg == NativeMethods.WM_HOTKEY && wParam.ToInt32() == HOTKEY_ID)
+            if (msg == NativeMethods.WM_QUERYENDSESSION)
+            {
+                bool allowShutdown = HandleWindowQueryEndSession();
+                handled = true;
+                return allowShutdown ? new IntPtr(1) : IntPtr.Zero;
+            }
+            else if (msg == NativeMethods.WM_ENDSESSION)
+            {
+                HandleWindowEndSession(wParam != IntPtr.Zero, "HotkeyWndProc.WM_ENDSESSION");
+                handled = true;
+                return IntPtr.Zero;
+            }
+            else if (msg == NativeMethods.WM_HOTKEY && wParam.ToInt32() == HOTKEY_ID)
             {
                 HideAllCharacters();
                 handled = true;
@@ -891,7 +1002,10 @@ public partial class App : Application
         string instanceId = $"{key}_{nextIndex}";
         string displayName = GetCharacterInstanceDisplayName(key, nextIndex);
 
-        var window = new CharacterWindow(key, nextIndex, displayName);
+        var window = new CharacterWindow(key, nextIndex, displayName)
+        {
+            PreventUserClose = true
+        };
         window.Spawn(initialX, profile);
 
         var playSubmenu = new MenuItem(displayName);
@@ -992,6 +1106,13 @@ public partial class App : Application
 
         window.KickRequested += () => KickCharacter(instanceId);
         window.SayHiRequested += () => SayHi(instanceId);
+        window.Closed += (_, _) =>
+        {
+            if (!_isShuttingDown && _instances.ContainsKey(instanceId))
+            {
+                KickCharacter(instanceId);
+            }
+        };
 
         window.ProfileChanged += ScheduleAutoSave;
         window.RandomAnimationsEnabledChanged += _ => ScheduleAutoSave();
@@ -1072,13 +1193,21 @@ public partial class App : Application
 
     private BongoWindow CreateBongoWindow()
     {
-        var window = new BongoWindow(_settings.Bongo, _bongoSkinManager!, _globalKeyboardHook!, _globalMouseHook!);
+        var window = new BongoWindow(_settings.Bongo, _bongoSkinManager!, _globalKeyboardHook!, _globalMouseHook!)
+        {
+            PreventUserClose = true
+        };
 
         window.VisibilityChanged += () =>
         {
             if (_toggleBongoItem != null)
             {
                 _toggleBongoItem.Checked = _settings.Bongo.IsEnabled;
+            }
+            if (!_isRestoringProfile && !IsAllHidden && _hasCompletedStartup)
+            {
+                SaveSettingsSafe();
+                ScheduleAutoSave();
             }
         };
         window.ClickThroughChanged += (ct) =>
@@ -1088,18 +1217,22 @@ public partial class App : Application
                 _clickThroughBongoItem.Checked = ct;
             }
             _settings.Bongo.ClickThrough = ct;
-            SettingsManager.Save(_settings);
+            SaveSettingsSafe();
             ScheduleAutoSave();
         };
         window.ProfileChanged += () =>
         {
             if (_isRestoringProfile) return;
-            SettingsManager.Save(_settings);
+            if (_bongoSkinsMenu != null)
+            {
+                PopulateBongoSkinsMenu(_bongoSkinsMenu);
+            }
+            SaveSettingsSafe();
             ScheduleAutoSave();
         };
         window.BananaStatsChanged += () =>
         {
-            SettingsManager.Save(_settings);
+            SaveSettingsSafe();
         };
 
         return window;
@@ -1119,7 +1252,7 @@ public partial class App : Application
             _bongoWindow = null;
             try
             {
-                oldWindow.Close();
+                oldWindow.ForceClose();
             }
             catch (Exception ex)
             {
@@ -1188,21 +1321,36 @@ public partial class App : Application
             _trayContextMenu.Items.Remove(_unsealSeparator);
         }
 
-        foreach (var instance in _instances.Values)
+        foreach (var instance in _instances.Values.ToList())
         {
-            instance.Window.ShowPet();
+            if (instance.Window.IsShuttingDown) continue;
+            try
+            {
+                instance.Window.ShowPet();
+            }
+            catch (Exception ex)
+            {
+                CrashLogger.Log(ex, $"App.UnhideAllCharacters.{instance.InstanceId}");
+            }
         }
 
         if (!skipBongoResume)
         {
-            if (shouldRecreateBongo && _settings.Bongo.IsEnabled)
+            try
             {
-                RecreateBongoWindow("UnhideAfterSuspendOrDisplayChange");
-                _bongoWindow?.ShowBongo();
+                if ((shouldRecreateBongo || _bongoWindow is { IsClosed: true }) && _settings.Bongo.IsEnabled)
+                {
+                    RecreateBongoWindow("UnhideAfterSuspendOrDisplayChange");
+                    _bongoWindow?.ShowBongo();
+                }
+                else
+                {
+                    _bongoWindow?.ResumeFromBossKey();
+                }
             }
-            else
+            catch (Exception ex)
             {
-                _bongoWindow?.ResumeFromBossKey();
+                CrashLogger.Log(ex, "App.UnhideAllCharacters.Bongo");
             }
         }
 
@@ -1229,7 +1377,7 @@ public partial class App : Application
             {
                 _bongoWindow.ApplySkin(k);
                 _settings.Bongo.CurrentSkinKey = k;
-                SettingsManager.Save(_settings);
+                SaveSettingsSafe();
                 PopulateBongoSkinsMenu(parent);
                 ScheduleAutoSave();
             };
@@ -1305,11 +1453,14 @@ public partial class App : Application
     // 匯入與還原自動存檔共用：清空場上角色後依 profile 重建，期間暫停全域 Hook 避免滑鼠卡頓
     private void ReplaceSceneWithProfile(PetProfile profile)
     {
+        bool skippedBongoResume = false;
         if (IsAllHidden)
         {
-            UnhideAllCharacters(skipBongoResume: profile.BongoState != null);
+            skippedBongoResume = profile.BongoState != null;
+            UnhideAllCharacters(skipBongoResume: skippedBongoResume);
         }
 
+        bool bongoRestored = false;
         try
         {
             _isRestoringProfile = true;
@@ -1331,10 +1482,15 @@ public partial class App : Application
             }
 
             RestoreBongoProfile(profile.BongoState);
+            bongoRestored = true;
         }
         finally
         {
             _isRestoringProfile = false;
+            if (skippedBongoResume && !bongoRestored && !IsAllHidden)
+            {
+                _bongoWindow?.ResumeFromBossKey();
+            }
             if (!IsAllHidden && _hasCompletedStartup)
             {
                 ClickThroughManager.Instance.ResumeHook();
@@ -1378,7 +1534,13 @@ public partial class App : Application
             AddExtension = true
         };
 
-        if (saveDialog.ShowDialog() != System.Windows.Forms.DialogResult.OK)
+        System.Windows.Forms.DialogResult saveResult;
+        using (BeginEditingDialogScope())
+        {
+            saveResult = saveDialog.ShowDialog();
+        }
+
+        if (saveResult != System.Windows.Forms.DialogResult.OK)
         {
             return;
         }
@@ -1434,7 +1596,13 @@ public partial class App : Application
             DefaultExt = "json"
         };
 
-        if (openDialog.ShowDialog() != System.Windows.Forms.DialogResult.OK)
+        System.Windows.Forms.DialogResult openResult;
+        using (BeginEditingDialogScope())
+        {
+            openResult = openDialog.ShowDialog();
+        }
+
+        if (openResult != System.Windows.Forms.DialogResult.OK)
         {
             return;
         }
@@ -1464,6 +1632,7 @@ public partial class App : Application
             return;
         }
 
+        _autoSaveLoadLocked = false;
         ReplaceSceneWithProfile(profile);
 
         string bongoMsg = profile.BongoState != null ? "（含 Bongo 打字pet）" : string.Empty;
@@ -1482,9 +1651,37 @@ public partial class App : Application
         }
     }
 
+    private void SaveSettingsSafe(bool isUserInitiated = true)
+    {
+        if (_settingsLoadLocked)
+        {
+            if (!isUserInitiated)
+            {
+                CrashLogger.Warn("Skipping automatic settings.json save because startup load encountered a file lock.", "App.Settings");
+                return;
+            }
+
+            var (diskSettings, retryStatus) = SettingsManager.LoadWithStatus();
+            if (retryStatus == PersistenceLoadStatus.LockedOrIoError)
+            {
+                CrashLogger.Warn("Skipping settings.json save because the file is still locked.", "App.Settings");
+                return;
+            }
+
+            if (retryStatus == PersistenceLoadStatus.Loaded)
+            {
+                SettingsManager.MergeCumulativeStatsFromDisk(_settings, diskSettings);
+            }
+
+            _settingsLoadLocked = false;
+        }
+
+        SettingsManager.Save(_settings);
+    }
+
     public void SaveAutoSaveProfile(bool force = false)
     {
-        if (!_settings.AutoSaveProfile || !_hasCompletedStartup) return;
+        if (!_settings.AutoSaveProfile || !_hasCompletedStartup || _autoSaveLoadLocked) return;
         if (!_isAutoSaveDirty && !force) return;
 
         try
@@ -1543,9 +1740,10 @@ public partial class App : Application
         }
 
         PetProfile? profile;
+        PersistenceLoadStatus loadStatus;
         try
         {
-            profile = ProfileManager.LoadFromFile(autoSavePath);
+            (profile, loadStatus) = ProfileManager.LoadFromFileWithStatus(autoSavePath);
         }
         catch (Exception ex)
         {
@@ -1561,7 +1759,25 @@ public partial class App : Application
             return false;
         }
 
-        if (profile == null)
+        if (loadStatus == PersistenceLoadStatus.LockedOrIoError)
+        {
+            if (!isManual)
+            {
+                _autoSaveLoadLocked = true;
+            }
+            CrashLogger.Warn($"AutoSave profile locked/unreadable at {autoSavePath} (IsManual={isManual}); write-back protection enabled.", "App.AutoSave");
+            if (isManual)
+            {
+                System.Windows.MessageBox.Show(
+                    "自動存檔目前正被其他程式鎖定，無法讀取，請稍後再試！",
+                    "讀取失敗",
+                    System.Windows.MessageBoxButton.OK,
+                    System.Windows.MessageBoxImage.Warning);
+            }
+            return false;
+        }
+
+        if (loadStatus == PersistenceLoadStatus.Corrupt)
         {
             try
             {
@@ -1587,6 +1803,8 @@ public partial class App : Application
             }
             return false;
         }
+
+        _autoSaveLoadLocked = false;
 
         bool wasAllHidden = IsAllHidden;
         CrashLogger.Info(
@@ -1794,6 +2012,7 @@ public partial class App : Application
 
     private void OnDisplaySettingsChanged(object? sender, EventArgs e)
     {
+        NativeMethods.InvalidatePhysicalVirtualScreenCache();
         SchedulePowerStateRecovery("SystemEvents.DisplaySettingsChanged");
     }
 
@@ -1993,8 +2212,78 @@ public partial class App : Application
     protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
     {
         base.OnSessionEnding(e);
-        CrashLogger.Info($"Session ending. Reason: {e.ReasonSessionEnding}", "App.OnSessionEnding");
-        SaveAutoSaveProfile(force: true);
+        bool allowShutdown = _shutdownCoordinator?.HandleQueryEndSession() ?? true;
+        if (!allowShutdown)
+        {
+            e.Cancel = true;
+            CrashLogger.Info(
+                $"Session ending deferred by active editing/file dialog. Reason: {e.ReasonSessionEnding}",
+                "App.OnSessionEnding");
+            return;
+        }
+
+        CrashLogger.Info($"Session ending allowed. Reason: {e.ReasonSessionEnding}", "App.OnSessionEnding");
+    }
+
+    private void PerformShutdownAutoSave(string source)
+    {
+        if (_settings.AutoSaveProfile && _hasCompletedStartup)
+        {
+            SaveAutoSaveProfile(force: true);
+            CrashLogger.Info(
+                $"Shutdown autosave completed ({source}). Characters={_instances.Count}, HasBongo={_bongoWindow != null && _settings.Bongo.IsEnabled}",
+                "App.AutoSave");
+        }
+
+        if (_bongoWindow != null)
+        {
+            try
+            {
+                _bongoWindow.SyncStateToConfig();
+            }
+            catch (Exception ex)
+            {
+                CrashLogger.Log(ex, "App.PerformShutdownAutoSave.SyncBongo");
+            }
+        }
+
+        SaveSettingsSafe(isUserInitiated: false);
+    }
+
+    private void PrepareWindowsForShutdown()
+    {
+        foreach (var instance in _instances.Values)
+        {
+            instance.Window.PreventUserClose = false;
+        }
+
+        if (_bongoWindow != null)
+        {
+            _bongoWindow.PreventUserClose = false;
+        }
+    }
+
+    private void RequestCleanShutdown(string source)
+    {
+        if (_isShuttingDown) return;
+        _isShuttingDown = true;
+
+        _shutdownCoordinator?.ClearBlockReason();
+        _shutdownCoordinator?.EnsureShutdownAutoSave(source);
+        PrepareWindowsForShutdown();
+
+        ClickThroughManager.Instance.PauseHook();
+        _globalKeyboardHook?.Dispose();
+        _globalKeyboardHook = null;
+        _globalMouseHook?.Dispose();
+        _globalMouseHook = null;
+
+        if (_trayIcon != null)
+        {
+            _trayIcon.Visible = false;
+        }
+
+        Shutdown();
     }
 
     private static string FormatDisplayTopologySummary()
@@ -2027,11 +2316,9 @@ public partial class App : Application
         _resumeDelayTimer = null;
         _zOrderWatchdogTimer?.Stop();
         _zOrderWatchdogTimer = null;
-        SaveAutoSaveProfile(force: true);
-        if (_hasCompletedStartup && _settings.AutoSaveProfile)
-        {
-            CrashLogger.Info($"Exit autosave completed. Characters={_instances.Count}, HasBongo={_bongoWindow != null && _settings.Bongo.IsEnabled}", "App.AutoSave");
-        }
+        _shutdownCoordinator?.ClearBlockReason();
+        _shutdownCoordinator?.EnsureShutdownAutoSave("App.OnExit");
+        PrepareWindowsForShutdown();
 
         try
         {
@@ -2117,18 +2404,7 @@ public partial class App : Application
 
         if (_bongoWindow != null)
         {
-            _settings.Bongo.PositionX = _bongoWindow.SafeLeft;
-            _settings.Bongo.PositionY = _bongoWindow.SafeTop;
-            _settings.Bongo.Scale = _bongoWindow.Config.Scale;
-            _settings.Bongo.CurrentSkinKey = _bongoWindow.Config.CurrentSkinKey;
-            _settings.Bongo.IsEnabled = _bongoWindow.Config.IsEnabled;
-            _settings.Bongo.IsLocked = _bongoWindow.Config.IsLocked;
-            _settings.Bongo.ClickThrough = _bongoWindow.Config.ClickThrough;
-            _settings.Bongo.InputMode = _bongoWindow.Config.InputMode;
-            _settings.Bongo.TrackMouseMotion = _bongoWindow.Config.TrackMouseMotion;
-            SettingsManager.Save(_settings);
-
-            _bongoWindow.Close();
+            _bongoWindow.ForceClose();
             _bongoWindow = null;
         }
 

@@ -30,6 +30,7 @@ public partial class TextInputDialog : Window
         string? displayNameOverride = null)
     {
         InitializeComponent();
+        App.ApplyWindowIcon(this);
         _characterName = characterName;
         _defaultQuote = CharacterQuotes.GetDefaultQuote(characterName);
 

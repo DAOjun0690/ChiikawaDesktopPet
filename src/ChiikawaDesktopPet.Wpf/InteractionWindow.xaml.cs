@@ -25,6 +25,7 @@ public partial class InteractionWindow : Window
     public InteractionWindow(int fps = 15)
     {
         InitializeComponent();
+        App.ApplyWindowIcon(this);
 
         SourceInitialized += (_, _) =>
         {
@@ -125,5 +126,21 @@ public partial class InteractionWindow : Window
         }
 
         InteractionImage.Source = _frames[_frameIndex];
+    }
+
+    public void Cancel()
+    {
+        _playTimer.Stop();
+        Completed = null;
+        if (IsLoaded || IsVisible)
+        {
+            Close();
+        }
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        _playTimer.Stop();
+        base.OnClosed(e);
     }
 }

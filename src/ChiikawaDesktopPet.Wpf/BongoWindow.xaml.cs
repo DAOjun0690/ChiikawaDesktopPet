@@ -31,6 +31,8 @@ public partial class BongoWindow : Window, IClickThroughWindow
     private readonly DispatcherTimer _speedPollTimer;
     private readonly DispatcherTimer _mouseMotionTimer;
     private readonly DispatcherTimer _bubbleTimer = new();
+    private bool _bubbleTimerPausedByInteraction;
+    private int _lastBubbleDurationMs = 3500;
     private readonly DispatcherTimer _eatAnimationTimer;
     private readonly DispatcherTimer _bananaSwayTimer;
     private readonly DispatcherTimer _statsSaveDebounceTimer;
@@ -155,11 +157,7 @@ public partial class BongoWindow : Window, IClickThroughWindow
     internal bool IsPointInsideContextMenu(NativeMethods.POINT pt)
     {
         if (!BongoContextMenu.IsOpen) return false;
-        if (_contextMenuHwnd != IntPtr.Zero && NativeMethods.GetWindowRect(_contextMenuHwnd, out var rect))
-        {
-            return pt.X >= rect.Left && pt.X <= rect.Right && pt.Y >= rect.Top && pt.Y <= rect.Bottom;
-        }
-        return false;
+        return NativeMethods.IsPhysicalPointInsideWindow(_contextMenuHwnd, pt);
     }
 
     bool IClickThroughWindow.IsPointInsideContextMenu(NativeMethods.POINT pt) => IsPointInsideContextMenu(pt);
@@ -312,10 +310,22 @@ public partial class BongoWindow : Window, IClickThroughWindow
 
         _bubbleTimer.Tick += (_, _) => OnBubbleTimerTick();
         BubbleContainer.SizeChanged += OnBubbleContainerSizeChanged;
+        BubbleBorder.MouseEnter += (_, _) => UpdateBubbleTimerPauseState();
+        BubbleBorder.MouseLeave += (_, _) => UpdateBubbleTimerPauseState();
+        BubbleBorder.MouseRightButtonUp += (_, e) =>
+        {
+            if (!_config.ClickThrough && !SelectableMarkdownBubble.IsElementInside(e.OriginalSource, BubbleText))
+            {
+                e.Handled = true;
+                BubbleText.OpenBubbleContextMenu();
+            }
+        };
+        BubbleText.InteractionStateChanged += UpdateBubbleTimerPauseState;
 
         SourceInitialized += OnSourceInitialized;
         Loaded += OnLoaded;
         LocationChanged += OnLocationChanged;
+        App.ApplyWindowIcon(this);
     }
 
     private void OnSourceInitialized(object? sender, EventArgs e)
@@ -324,11 +334,40 @@ public partial class BongoWindow : Window, IClickThroughWindow
         NativeMethods.MakeToolWindow(_hwnd);
         NativeMethods.DisableMinimizeButton(_hwnd);
 
+        var source = HwndSource.FromHwnd(_hwnd);
+        source?.AddHook(WndProc);
+
         if (_config.ClickThrough)
         {
             NativeMethods.SetWindowClickThrough(_hwnd, true);
             ClickThroughManager.Instance.Register(this);
         }
+    }
+
+    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == NativeMethods.WM_QUERYENDSESSION)
+        {
+            bool allowShutdown = App.HandleWindowQueryEndSession();
+            handled = true;
+            return allowShutdown ? new IntPtr(1) : IntPtr.Zero;
+        }
+
+        if (msg == NativeMethods.WM_ENDSESSION)
+        {
+            App.HandleWindowEndSession(wParam != IntPtr.Zero, "BongoWindow.WM_ENDSESSION");
+            handled = true;
+            return IntPtr.Zero;
+        }
+
+        return IntPtr.Zero;
+    }
+
+    public void SyncStateToConfig()
+    {
+        _bananaTracker.SyncToConfig(_config);
+        _config.PositionX = SafeLeft;
+        _config.PositionY = SafeTop;
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
@@ -484,7 +523,7 @@ public partial class BongoWindow : Window, IClickThroughWindow
     {
         if (_isBossKeyHidden || !IsVisible || !_config.TrackMouseMotion || _config.InputMode != BongoInputMode.KeyboardAndMouse) return;
 
-        var (normX, normY) = NormalizeToVirtualScreen(screenX, screenY, System.Windows.Forms.SystemInformation.VirtualScreen);
+        var (normX, normY) = NormalizeToVirtualScreen(screenX, screenY, NativeMethods.GetPhysicalVirtualScreenBounds());
 
         // Safe mousepad travel boundary: delta X [-22, +22], delta Y [-14, +14]
         // Mirrored X tracking: user moves right -> pet moves left; user moves left -> pet moves right
@@ -948,6 +987,7 @@ public partial class BongoWindow : Window, IClickThroughWindow
     {
         if (e.ButtonState != MouseButtonState.Pressed) return;
 
+        BubbleText.ClearSelection();
         _bananaToolTip.IsOpen = false;
 
         if (_config.IsLocked)
@@ -1155,8 +1195,19 @@ public partial class BongoWindow : Window, IClickThroughWindow
         }
     }
 
+    internal bool PreventUserClose { get; set; }
+    internal bool IsClosed { get; private set; }
+
+    public void ForceClose()
+    {
+        PreventUserClose = false;
+        Close();
+    }
+
     private void ShowWindowEnsureLoaded()
     {
+        if (IsClosed) return;
+
         EnsureAutoSizeLayout();
 
         if (!double.IsFinite(Left) || !double.IsFinite(Top))
@@ -1304,7 +1355,10 @@ public partial class BongoWindow : Window, IClickThroughWindow
     public void HideSpeechBubble(bool force = false)
     {
         _bubbleTimer.Stop();
+        _bubbleTimerPausedByInteraction = false;
         if (!force && _config.AlwaysShowBubble) return;
+
+        BubbleText.ClearSelection();
 
         if (BubbleContainer.Visibility == Visibility.Visible)
         {
@@ -1374,8 +1428,21 @@ public partial class BongoWindow : Window, IClickThroughWindow
         ProfileChanged?.Invoke();
     }
 
+    internal bool IsBubbleInteractionActive =>
+        BubbleContainer.Visibility == Visibility.Visible &&
+        (BubbleBorder.IsMouseOver || BubbleText.HasSelection || BubbleText.IsContextMenuOpen);
+
     private void StartBubbleTimer(int durationMs, string dialogueText)
     {
+        _lastBubbleDurationMs = durationMs;
+        if (IsBubbleInteractionActive)
+        {
+            _bubbleTimer.Stop();
+            _bubbleTimerPausedByInteraction = true;
+            return;
+        }
+
+        _bubbleTimerPausedByInteraction = false;
         int effectiveDuration = durationMs;
         if (durationMs == 3500 && MarkdownBubbleRenderer.ShouldExtendDisplayDuration(dialogueText))
         {
@@ -1387,9 +1454,37 @@ public partial class BongoWindow : Window, IClickThroughWindow
         _bubbleTimer.Start();
     }
 
+    private void UpdateBubbleTimerPauseState()
+    {
+        if (_config.AlwaysShowBubble || BubbleContainer.Visibility != Visibility.Visible)
+        {
+            _bubbleTimerPausedByInteraction = false;
+            return;
+        }
+
+        if (IsBubbleInteractionActive)
+        {
+            if (_bubbleTimer.IsEnabled)
+            {
+                _bubbleTimer.Stop();
+                _bubbleTimerPausedByInteraction = true;
+            }
+        }
+        else if (_bubbleTimerPausedByInteraction)
+        {
+            _bubbleTimerPausedByInteraction = false;
+            StartBubbleTimer(_lastBubbleDurationMs, CurrentDialogueText);
+        }
+    }
+
     private void OnBubbleTimerTick()
     {
         _bubbleTimer.Stop();
+        if (IsBubbleInteractionActive)
+        {
+            _bubbleTimerPausedByInteraction = true;
+            return;
+        }
         if (!_config.AlwaysShowBubble)
         {
             HideSpeechBubble();
@@ -1400,8 +1495,7 @@ public partial class BongoWindow : Window, IClickThroughWindow
     {
         BubbleBorder.MaxWidth = Math.Max(320, DialogueImageMaxWidth + 40);
         BubbleScrollViewer?.ScrollToTop();
-        MarkdownBubbleRenderer.Render(
-            BubbleText,
+        BubbleText.RenderMarkdown(
             CurrentDialogueText,
             DialogueFontSize,
             DialogueAlignment,
@@ -1785,9 +1879,12 @@ public partial class BongoWindow : Window, IClickThroughWindow
         customScaleItem.Click += (_, _) =>
         {
             var dlg = new ScaleInputDialog("Bongo 打字pet", _config.Scale) { Owner = this };
-            if (dlg.ShowDialog() == true)
+            using (App.BeginEditingDialogScope())
             {
-                ApplyScale(dlg.ResultScaleRatio);
+                if (dlg.ShowDialog() == true)
+                {
+                    ApplyScale(dlg.ResultScaleRatio);
+                }
             }
         };
         scaleMenu.Items.Add(customScaleItem);
@@ -1820,14 +1917,17 @@ public partial class BongoWindow : Window, IClickThroughWindow
             {
                 Owner = this
             };
-            if (dialog.ShowDialog() == true)
+            using (App.BeginEditingDialogScope())
             {
-                SetCustomText(
-                    dialog.ResultText,
-                    dialog.ResultAlignment,
-                    dialog.ResultFontSize,
-                    dialog.ResultImageMaxWidth,
-                    dialog.ResultImageMaxHeight);
+                if (dialog.ShowDialog() == true)
+                {
+                    SetCustomText(
+                        dialog.ResultText,
+                        dialog.ResultAlignment,
+                        dialog.ResultFontSize,
+                        dialog.ResultImageMaxWidth,
+                        dialog.ResultImageMaxHeight);
+                }
             }
         };
         BongoContextMenu.Items.Add(setQuoteItem);
@@ -1865,8 +1965,19 @@ public partial class BongoWindow : Window, IClickThroughWindow
         BongoContextMenu.Items.Add(hideItem);
     }
 
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        if (PreventUserClose)
+        {
+            e.Cancel = true;
+            return;
+        }
+        base.OnClosing(e);
+    }
+
     protected override void OnClosed(EventArgs e)
     {
+        IsClosed = true;
         _speedPollTimer.Stop();
         _mouseMotionTimer.Stop();
         _rightPawResetTimer.Stop();
@@ -1881,6 +1992,8 @@ public partial class BongoWindow : Window, IClickThroughWindow
         _mouseHook.MouseMove -= OnGlobalMouseMove;
         _mouseHook.MouseDown -= OnGlobalMouseDown;
         _mouseHook.MouseUp -= OnGlobalMouseUp;
+        _keyboardHook.Stop();
+        _mouseHook.Stop();
 
         ClickThroughManager.Instance.Unregister(this);
 

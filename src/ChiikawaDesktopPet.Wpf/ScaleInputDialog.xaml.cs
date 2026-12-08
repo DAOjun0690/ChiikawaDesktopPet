@@ -21,6 +21,7 @@ public partial class ScaleInputDialog : Window
     public ScaleInputDialog(string characterName, double currentScaleRatio = 1.0)
     {
         InitializeComponent();
+        App.ApplyWindowIcon(this);
         _characterName = characterName;
 
         string displayName = App.GetCharacterDisplayName(characterName);

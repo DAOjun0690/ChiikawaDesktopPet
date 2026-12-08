@@ -5,6 +5,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
 using ChiikawaDesktopPet.Core;
 
 namespace ChiikawaDesktopPet.Wpf;
@@ -14,9 +15,37 @@ public partial class CharacterWindow
     private System.Windows.Point _mouseDownScreenPos;
     private bool _hasDragged;
 
+    private static bool IsElementInside(object? source, DependencyObject ancestor)
+    {
+        var current = source as DependencyObject;
+        while (current != null)
+        {
+            if (ReferenceEquals(current, ancestor))
+            {
+                return true;
+            }
+
+            if (current is Visual or System.Windows.Media.Media3D.Visual3D)
+            {
+                current = VisualTreeHelper.GetParent(current);
+            }
+            else
+            {
+                current = LogicalTreeHelper.GetParent(current);
+            }
+        }
+        return false;
+    }
+
     private void OnMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (_clickThrough) return;
+        if (IsElementInside(e.OriginalSource, BubbleContainer))
+        {
+            return;
+        }
+
+        BubbleText?.ClearSelection();
         _hasDragged = false;
         _mouseDownScreenPos = PointToScreen(e.GetPosition(this));
         _dragOffset = e.GetPosition(this);
@@ -215,6 +244,17 @@ public partial class CharacterWindow
     {
         _isRightButtonDown = false;
         if (_isShuttingDown) return;
+
+        if (!_clickThrough && IsElementInside(e.OriginalSource, BubbleContainer))
+        {
+            e.Handled = true;
+            if (!IsElementInside(e.OriginalSource, BubbleText))
+            {
+                BubbleText?.OpenBubbleContextMenu();
+            }
+            return;
+        }
+
         e.Handled = true;
 
         TalkActionTimer?.Stop();

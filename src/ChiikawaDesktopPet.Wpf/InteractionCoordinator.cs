@@ -21,15 +21,58 @@ public sealed class InteractionCoordinator
     public uint MessageId { get; }
 
     private readonly List<CharacterWindow> _localPets = [];
+    private readonly HashSet<CharacterWindow> _activeParticipants = [];
     private readonly DispatcherTimer _scanTimer = new();
+    private InteractionWindow? _activeInteractionWindow;
+    private int _convergenceVersion;
     private DateTime _lastTriggerTime = DateTime.MinValue;
     private bool _isInteractionPlaying;
 
     public bool IsScanningActive => _scanTimer.IsEnabled;
+    internal bool IsInteractionPlaying => _isInteractionPlaying;
 
     public void PauseScanning()
     {
         _scanTimer.Stop();
+        CancelActiveInteraction();
+    }
+
+    public void CancelActiveInteraction()
+    {
+        _convergenceVersion++;
+
+        var activeWindow = _activeInteractionWindow;
+        _activeInteractionWindow = null;
+        if (activeWindow != null)
+        {
+            try
+            {
+                activeWindow.Cancel();
+            }
+            catch
+            {
+                // Ignore close failure if already closed
+            }
+        }
+
+        if (_activeParticipants.Count > 0)
+        {
+            var participants = _activeParticipants.ToList();
+            _activeParticipants.Clear();
+            foreach (var pet in participants)
+            {
+                try
+                {
+                    pet.CancelInteractionState();
+                }
+                catch
+                {
+                    // Ignore closed/disposed pet
+                }
+            }
+        }
+
+        _isInteractionPlaying = false;
     }
 
     public void ResumeScanning()
@@ -64,6 +107,11 @@ public sealed class InteractionCoordinator
     public void UnregisterPet(CharacterWindow pet)
     {
         _localPets.Remove(pet);
+        if (_activeParticipants.Contains(pet))
+        {
+            _activeParticipants.Remove(pet);
+            CancelActiveInteraction();
+        }
     }
 
     public sealed class PetCandidate
@@ -220,6 +268,11 @@ public sealed class InteractionCoordinator
     {
         _isInteractionPlaying = true;
         _lastTriggerTime = DateTime.UtcNow;
+        int version = ++_convergenceVersion;
+
+        _activeParticipants.Clear();
+        if (chiikawa.IsLocal && chiikawa.LocalWindow != null) _activeParticipants.Add(chiikawa.LocalWindow);
+        if (momonga.IsLocal && momonga.LocalWindow != null) _activeParticipants.Add(momonga.LocalWindow);
 
         int midX = (chiikawa.Position.X + momonga.Position.X) / 2;
         int midY = (chiikawa.Position.Y + momonga.Position.Y) / 2;
@@ -230,9 +283,18 @@ public sealed class InteractionCoordinator
         int pendingArrivals = 0;
         Action checkBothArrived = () =>
         {
+            if (version != _convergenceVersion) return;
+
             pendingArrivals--;
             if (pendingArrivals <= 0)
             {
+                if ((chiikawa.IsLocal && (chiikawa.LocalWindow == null || chiikawa.LocalWindow.IsShuttingDown || chiikawa.LocalWindow.IsPetHidden || !chiikawa.LocalWindow.IsLoaded)) ||
+                    (momonga.IsLocal && (momonga.LocalWindow == null || momonga.LocalWindow.IsShuttingDown || momonga.LocalWindow.IsPetHidden || !momonga.LocalWindow.IsLoaded)))
+                {
+                    CancelActiveInteraction();
+                    return;
+                }
+
                 chiikawa.Position = new PetPoint(targetChiikawaX, midY);
                 momonga.Position = new PetPoint(targetMomongaX, midY);
                 ExecuteInteraction(chiikawa, momonga);
@@ -269,6 +331,10 @@ public sealed class InteractionCoordinator
     {
         _isInteractionPlaying = true;
         _lastTriggerTime = DateTime.UtcNow;
+
+        _activeParticipants.Clear();
+        if (chiikawa.IsLocal && chiikawa.LocalWindow != null) _activeParticipants.Add(chiikawa.LocalWindow);
+        if (momonga.IsLocal && momonga.LocalWindow != null) _activeParticipants.Add(momonga.LocalWindow);
 
         // Command both pets to enter interaction state (hide & pause)
         if (chiikawa.IsLocal && chiikawa.LocalWindow != null)
@@ -313,41 +379,63 @@ public sealed class InteractionCoordinator
             windowW, windowH, bounds);
 
         var interactionWindow = new InteractionWindow(fps: 15);
+        _activeInteractionWindow = interactionWindow;
         interactionWindow.Completed += () =>
         {
-            int petWA = chiikawa.Width > 0 ? chiikawa.Width : (int)(SystemParameters.PrimaryScreenWidth / 10);
-            int petHA = chiikawa.Height > 0 ? chiikawa.Height : (int)(SystemParameters.PrimaryScreenHeight / 10);
-            int petWB = momonga.Width > 0 ? momonga.Width : (int)(SystemParameters.PrimaryScreenWidth / 10);
-            int petHB = momonga.Height > 0 ? momonga.Height : (int)(SystemParameters.PrimaryScreenHeight / 10);
-
-            // Calculate reappear positions
-            var (reappearChiikawa, reappearMomonga) = InteractionPlanner.CalculateReappearPositions(
-                new PetPoint(windowPos.X + windowW / 2, windowPos.Y + windowH / 2),
-                spacing: 140,
-                bounds,
-                petWA, petHA,
-                petWB, petHB);
-
-            if (chiikawa.IsLocal && chiikawa.LocalWindow != null)
+            try
             {
-                chiikawa.LocalWindow.ExitInteractionState(reappearChiikawa);
-            }
-            else
-            {
-                SendRemoteExitInteraction(chiikawa.Hwnd, reappearChiikawa.X, reappearChiikawa.Y);
-            }
+                int petWA = chiikawa.Width > 0 ? chiikawa.Width : (int)(SystemParameters.PrimaryScreenWidth / 10);
+                int petHA = chiikawa.Height > 0 ? chiikawa.Height : (int)(SystemParameters.PrimaryScreenHeight / 10);
+                int petWB = momonga.Width > 0 ? momonga.Width : (int)(SystemParameters.PrimaryScreenWidth / 10);
+                int petHB = momonga.Height > 0 ? momonga.Height : (int)(SystemParameters.PrimaryScreenHeight / 10);
 
-            if (momonga.IsLocal && momonga.LocalWindow != null)
-            {
-                momonga.LocalWindow.ExitInteractionState(reappearMomonga);
-            }
-            else
-            {
-                SendRemoteExitInteraction(momonga.Hwnd, reappearMomonga.X, reappearMomonga.Y);
-            }
+                // Calculate reappear positions
+                var (reappearChiikawa, reappearMomonga) = InteractionPlanner.CalculateReappearPositions(
+                    new PetPoint(windowPos.X + windowW / 2, windowPos.Y + windowH / 2),
+                    spacing: 140,
+                    bounds,
+                    petWA, petHA,
+                    petWB, petHB);
 
-            _isInteractionPlaying = false;
-            _lastTriggerTime = DateTime.UtcNow;
+                try
+                {
+                    if (chiikawa.IsLocal && chiikawa.LocalWindow != null)
+                    {
+                        chiikawa.LocalWindow.ExitInteractionState(reappearChiikawa);
+                    }
+                    else
+                    {
+                        SendRemoteExitInteraction(chiikawa.Hwnd, reappearChiikawa.X, reappearChiikawa.Y);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    CrashLogger.Log(ex, "InteractionCoordinator.ExitChiikawa");
+                }
+
+                try
+                {
+                    if (momonga.IsLocal && momonga.LocalWindow != null)
+                    {
+                        momonga.LocalWindow.ExitInteractionState(reappearMomonga);
+                    }
+                    else
+                    {
+                        SendRemoteExitInteraction(momonga.Hwnd, reappearMomonga.X, reappearMomonga.Y);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    CrashLogger.Log(ex, "InteractionCoordinator.ExitMomonga");
+                }
+            }
+            finally
+            {
+                _activeInteractionWindow = null;
+                _activeParticipants.Clear();
+                _isInteractionPlaying = false;
+                _lastTriggerTime = DateTime.UtcNow;
+            }
         };
 
         interactionWindow.Play(windowPos.X, windowPos.Y);

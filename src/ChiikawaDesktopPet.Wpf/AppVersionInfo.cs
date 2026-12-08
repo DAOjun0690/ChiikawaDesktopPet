@@ -14,6 +14,7 @@ public sealed record AppVersionInfo(
     string OsDescription)
 {
     public const string AppName = "ChiikawaDesktopPet";
+    public const string DisplayName = "吉伊卡哇桌面寵物";
     public const string ReleasesUrl = "https://github.com/DAOjun0690/ChiikawaDesktopPet/releases";
     private const int ShortCommitHashLength = 7;
     private const int MaxNotifyIconTooltipLength = 63;

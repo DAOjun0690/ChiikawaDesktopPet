@@ -24,6 +24,7 @@ public partial class OpacityInputDialog : Window
     public OpacityInputDialog(string characterName, double currentOpacity = 1.0, bool currentSyncBubble = true)
     {
         InitializeComponent();
+        App.ApplyWindowIcon(this);
         _characterName = characterName;
 
         string displayName = App.GetCharacterDisplayName(characterName);
