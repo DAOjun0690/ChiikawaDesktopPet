@@ -64,6 +64,7 @@ public class SelectableMarkdownBubble : RichTextBox
         HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
         SelectionBrush = new SolidColorBrush(Color.FromRgb(51, 153, 255));
         SelectionOpacity = 0.4;
+        Template = CreateMinimalTemplate();
         Document = new FlowDocument
         {
             PagePadding = new Thickness(0)
@@ -310,12 +311,28 @@ public class SelectableMarkdownBubble : RichTextBox
             : Math.Max(1.0, constraint.Width);
 
         double naturalWidth = MeasureNaturalContentWidth(maxWidth);
-        // Add a small buffer so subpixel rounding / caret width never causes premature line wrapping
-        double targetWidth = Math.Min(maxWidth, Math.Max(1.0, Math.Ceiling(naturalWidth) + 6.0));
+        // WPF RichTextBox's FlowDocumentView reserves ~10 DIP (5px left + 5px right) for caret/editing inset;
+        // add 14 DIP total (10 DIP inset + 4 DIP subpixel/layout-rounding buffer) so single-line text never wraps prematurely.
+        double targetWidth = Math.Min(maxWidth, Math.Max(1.0, Math.Ceiling(naturalWidth) + 14.0));
 
         Document.PageWidth = targetWidth;
         var measured = base.MeasureOverride(new Size(targetWidth, constraint.Height));
         return new Size(Math.Min(targetWidth, measured.Width), measured.Height);
+    }
+
+    private static ControlTemplate CreateMinimalTemplate()
+    {
+        var template = new ControlTemplate(typeof(RichTextBox));
+        var scrollViewer = new FrameworkElementFactory(typeof(ScrollViewer))
+        {
+            Name = "PART_ContentHost"
+        };
+        scrollViewer.SetValue(FocusableProperty, false);
+        scrollViewer.SetValue(PaddingProperty, new Thickness(0));
+        scrollViewer.SetValue(MarginProperty, new Thickness(0));
+        template.VisualTree = scrollViewer;
+        template.Seal();
+        return template;
     }
 
     private double MeasureNaturalContentWidth(double maxWidth)

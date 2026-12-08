@@ -116,6 +116,63 @@ public class SelectableMarkdownBubbleTests
     }
 
     [Fact]
+    public void ShortAsciiWord_InLoadedWindow_StaysOnSingleLine()
+    {
+        RunInSta(() =>
+        {
+            var bubble = new SelectableMarkdownBubble
+            {
+                FontFamily = new System.Windows.Media.FontFamily("Microsoft JhengHei, Segoe UI, sans-serif"),
+                FontSize = 13.0
+            };
+            var host = new Window
+            {
+                Width = 400,
+                Height = 200,
+                WindowStyle = WindowStyle.None,
+                ShowInTaskbar = false,
+                Left = -10000,
+                Top = -10000,
+                UseLayoutRounding = true,
+                Content = new Border
+                {
+                    Padding = new Thickness(12, 7, 12, 7),
+                    MaxWidth = 360,
+                    HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+                    VerticalAlignment = System.Windows.VerticalAlignment.Center,
+                    Child = new ScrollViewer
+                    {
+                        VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                        HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                        Content = bubble
+                    }
+                }
+            };
+
+            try
+            {
+                foreach (var sample in new[] { "test", "Hi", "吉伊卡哇", "**test**" })
+                {
+                    bubble.RenderMarkdown(sample, baseFontSize: 13.0, alignment: TextAlignment.Center);
+                    if (!host.IsVisible)
+                    {
+                        host.Show();
+                    }
+                    host.UpdateLayout();
+
+                    // Single line at FontSize=13 is ~17-24 DIP; wrapping to 2 lines jumps to >= 34 DIP
+                    Assert.True(bubble.ActualHeight < 30.0,
+                        $"Expected '{sample}' to stay on a single line, but ActualHeight={bubble.ActualHeight:0.##}, ActualWidth={bubble.ActualWidth:0.##}, PageWidth={bubble.Document.PageWidth:0.##}");
+                }
+            }
+            finally
+            {
+                host.Close();
+            }
+        });
+    }
+
+    [Fact]
     public void ContextMenu_HasCopyAndSelectAllItems_WithCorrectEnabledState()
     {
         RunInSta(() =>
