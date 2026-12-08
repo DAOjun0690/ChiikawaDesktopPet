@@ -269,6 +269,27 @@ public class SelectableMarkdownBubbleTests
     }
 
     [Fact]
+    public void DataObjectCopying_DragDrop_IsNotIntercepted()
+    {
+        RunInSta(() =>
+        {
+            // 不選取任何文字，避免測試寫入真的剪貼簿
+            var bubble = new SelectableMarkdownBubble();
+            bubble.RenderMarkdown("測試文字");
+
+            DataObjectCopyingEventArgs Raise(bool isDragDrop)
+            {
+                var args = new DataObjectCopyingEventArgs(new System.Windows.DataObject(), isDragDrop) { RoutedEvent = System.Windows.DataObject.CopyingEvent };
+                bubble.RaiseEvent(args);
+                return args;
+            }
+
+            Assert.False(Raise(isDragDrop: true).CommandCancelled);
+            Assert.True(Raise(isDragDrop: false).CommandCancelled);
+        });
+    }
+
+    [Fact]
     public void CharacterWindow_BubbleSelection_MarksInteractionActive()
     {
         RunInSta(() =>
