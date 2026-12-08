@@ -53,6 +53,35 @@ public static class SpriteLoader
         var files = Directory.GetFiles(animationFolder, "*.png");
         Array.Sort(files, static (a, b) => GetLeadingNumber(a).CompareTo(GetLeadingNumber(b)));
 
+        string frameOrderPath = Path.Combine(animationFolder, "frames.txt");
+        if (File.Exists(frameOrderPath))
+        {
+            var byName = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var file in files)
+            {
+                byName.TryAdd(Path.GetFileName(file), file);
+            }
+
+            var decodedByPath = new Dictionary<string, BitmapSource>(StringComparer.OrdinalIgnoreCase);
+            var orderedFrames = new List<BitmapSource>();
+            foreach (var name in File.ReadAllText(frameOrderPath)
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (!byName.TryGetValue(name, out var filePath)) continue;
+                if (!decodedByPath.TryGetValue(filePath, out var bitmap))
+                {
+                    bitmap = LoadSingle(filePath, maxWidth, maxHeight);
+                    decodedByPath[filePath] = bitmap;
+                }
+                orderedFrames.Add(bitmap);
+            }
+
+            if (orderedFrames.Count > 0)
+            {
+                return orderedFrames;
+            }
+        }
+
         var frames = new List<BitmapSource>(files.Length);
         foreach (var file in files)
         {

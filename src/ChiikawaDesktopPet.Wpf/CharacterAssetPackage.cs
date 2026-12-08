@@ -159,12 +159,12 @@ public sealed class ZipCharacterAssetPackage : CharacterAssetPackage
                 continue;
             }
 
-            // Match animations/{animName}/{frame}.png
+            // Match animations/{animName}/{frame}.png (top-level frames only, matching DirectoryCharacterAssetPackage)
             if (path.StartsWith("animations/", StringComparison.OrdinalIgnoreCase) &&
                 path.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
             {
                 var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
-                if (parts.Length >= 3)
+                if (parts.Length == 3)
                 {
                     string animName = parts[1];
                     if (!_animations.TryGetValue(animName, out var frameList))
@@ -188,7 +188,11 @@ public sealed class ZipCharacterAssetPackage : CharacterAssetPackage
         {
             if (!_animations.TryGetValue(animName, out var uniqueFrames)) continue;
 
-            var byName = uniqueFrames.ToDictionary(e => e.Name, StringComparer.OrdinalIgnoreCase);
+            var byName = new Dictionary<string, ZipArchiveEntry>(StringComparer.OrdinalIgnoreCase);
+            foreach (var frameEntry in uniqueFrames)
+            {
+                byName.TryAdd(frameEntry.Name, frameEntry);
+            }
             using var reader = new StreamReader(orderEntry.Open());
             var ordered = reader.ReadToEnd()
                 .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -235,14 +239,20 @@ public sealed class ZipCharacterAssetPackage : CharacterAssetPackage
             return [];
         }
 
+        var decodedByEntry = new Dictionary<ZipArchiveEntry, BitmapSource>();
         var frames = new List<BitmapSource>(entries.Count);
         foreach (var entry in entries)
         {
-            using var entryStream = entry.Open();
-            using var ms = new MemoryStream();
-            entryStream.CopyTo(ms);
-            ms.Position = 0;
-            frames.Add(SpriteLoader.LoadSingle(ms, maxWidth, maxHeight));
+            if (!decodedByEntry.TryGetValue(entry, out var bitmap))
+            {
+                using var entryStream = entry.Open();
+                using var ms = new MemoryStream();
+                entryStream.CopyTo(ms);
+                ms.Position = 0;
+                bitmap = SpriteLoader.LoadSingle(ms, maxWidth, maxHeight);
+                decodedByEntry[entry] = bitmap;
+            }
+            frames.Add(bitmap);
         }
         return frames;
     }

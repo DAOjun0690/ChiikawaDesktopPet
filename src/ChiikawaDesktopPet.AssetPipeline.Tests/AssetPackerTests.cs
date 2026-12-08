@@ -108,4 +108,35 @@ public class AssetPackerTests
             Directory.Delete(tempDir, true);
         }
     }
+
+    [Fact]
+    public void AssetPacker_PackDirectoryToZip_ExistingFramesTxt_DoesNotCreateDuplicateEntry()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pack-existing-frames-{Guid.NewGuid()}");
+        string srcDir = Path.Combine(tempDir, "character_src");
+        string targetZip = Path.Combine(tempDir, "character.zip");
+        Directory.CreateDirectory(srcDir);
+
+        try
+        {
+            CreateTempPng(srcDir, "animations/wave/1.png", 50, 50);
+            CreateTempPng(srcDir, "animations/wave/2.png", 40, 40);
+            CreateTempPng(srcDir, "animations/wave/3.png", 50, 50);
+            File.WriteAllText(Path.Combine(srcDir, "animations", "wave", "frames.txt"), "stale");
+
+            AssetPacker.PackDirectoryToZip(srcDir, targetZip);
+
+            using var archive = ZipFile.OpenRead(targetZip);
+            var frameOrderEntries = archive.Entries
+                .Where(e => string.Equals(e.FullName.Replace('\\', '/'), "animations/wave/frames.txt", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            Assert.Single(frameOrderEntries);
+            using var reader = new StreamReader(frameOrderEntries[0].Open());
+            Assert.Equal("1.png\n2.png\n1.png", reader.ReadToEnd());
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
 }

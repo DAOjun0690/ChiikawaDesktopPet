@@ -188,6 +188,81 @@ public class CharacterAssetPackageTests
                 var frames = package.LoadAnimationFrames("wave", 100, 100);
 
                 Assert.Equal([32, 16, 32], frames.Select(f => f.PixelWidth));
+                Assert.Same(frames[0], frames[2]);
+            }
+            finally
+            {
+                Directory.Delete(tempDir, true);
+            }
+        });
+    }
+
+    [Fact]
+    public void ZipCharacterAssetPackage_NestedSubfolderSameNamePng_DoesNotThrowAndIgnoresNested()
+    {
+        RunInSta(() =>
+        {
+            string tempDir = Path.Combine(Path.GetTempPath(), $"zip-nested-png-{Guid.NewGuid()}");
+            Directory.CreateDirectory(tempDir);
+            string tempZip = Path.Combine(tempDir, "testchar.zip");
+
+            try
+            {
+                using (var fs = File.Create(tempZip))
+                using (var archive = new ZipArchive(fs, ZipArchiveMode.Create))
+                {
+                    void AddPng(string entryName, int size)
+                    {
+                        using var s = archive.CreateEntry(entryName).Open();
+                        using var bmp = new Bitmap(size, size, PixelFormat.Format32bppArgb);
+                        bmp.Save(s, ImageFormat.Png);
+                    }
+
+                    AddPng("animations/wave/1.png", 32);
+                    AddPng("animations/wave/2.png", 16);
+                    AddPng("animations/wave/backup/1.png", 64);
+                    using var writer = new StreamWriter(archive.CreateEntry("animations/wave/frames.txt").Open());
+                    writer.Write("1.png\n2.png\n1.png");
+                }
+
+                using var package = new ZipCharacterAssetPackage("testchar", tempZip);
+                var frames = package.LoadAnimationFrames("wave", 100, 100);
+
+                Assert.Equal([32, 16, 32], frames.Select(f => f.PixelWidth));
+            }
+            finally
+            {
+                Directory.Delete(tempDir, true);
+            }
+        });
+    }
+
+    [Fact]
+    public void DirectoryCharacterAssetPackage_FrameOrderFile_ExpandsAndReusesFrames()
+    {
+        RunInSta(() =>
+        {
+            string tempDir = Path.Combine(Path.GetTempPath(), $"dir-frame-order-{Guid.NewGuid()}");
+            string animDir = Path.Combine(tempDir, "animations", "wave");
+            Directory.CreateDirectory(animDir);
+
+            try
+            {
+                void SavePng(string path, int size)
+                {
+                    using var bmp = new Bitmap(size, size, PixelFormat.Format32bppArgb);
+                    bmp.Save(path, ImageFormat.Png);
+                }
+
+                SavePng(Path.Combine(animDir, "1.png"), 32);
+                SavePng(Path.Combine(animDir, "2.png"), 16);
+                File.WriteAllText(Path.Combine(animDir, "frames.txt"), "1.png\r\n2.png\r\n1.png");
+
+                using var package = new DirectoryCharacterAssetPackage("testchar", tempDir);
+                var frames = package.LoadAnimationFrames("wave", 100, 100);
+
+                Assert.Equal([32, 16, 32], frames.Select(f => f.PixelWidth));
+                Assert.Same(frames[0], frames[2]);
             }
             finally
             {

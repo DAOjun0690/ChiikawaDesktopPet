@@ -84,6 +84,8 @@ public static class AssetPacker
                 if (duplicateFrames.Contains(filePath)) continue;
 
                 string relPath = Path.GetRelativePath(sourceDir, filePath).Replace('\\', '/');
+                if (frameOrders.ContainsKey(relPath)) continue;
+
                 var entry = archive.CreateEntry(relPath, CompressionLevel.SmallestSize);
 
                 using var entryStream = entry.Open();
@@ -117,7 +119,7 @@ public static class AssetPacker
     private static (HashSet<string> DuplicateFrames, Dictionary<string, List<string>> FrameOrders) PlanAnimationDedupe(string sourceDir)
     {
         var duplicates = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var frameOrders = new Dictionary<string, List<string>>();
+        var frameOrders = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
         string animationsDir = Path.Combine(sourceDir, "animations");
         if (!Directory.Exists(animationsDir)) return (duplicates, frameOrders);
 
