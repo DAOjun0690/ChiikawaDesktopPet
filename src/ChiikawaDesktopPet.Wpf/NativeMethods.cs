@@ -153,22 +153,10 @@ internal static partial class NativeMethods
 
         if (DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, out RECT dwmRect, Marshal.SizeOf<RECT>()) == 0)
         {
-            // DWMWA_EXTENDED_FRAME_BOUNDS 回傳原始實體像素；轉回目前行程（System DPI Aware）邏輯座標系以與 GetWindowRect / WPF DIP 一致
-            var topLeft = new POINT { X = dwmRect.Left, Y = dwmRect.Top };
-            var bottomRight = new POINT { X = dwmRect.Right, Y = dwmRect.Bottom };
-            if (PhysicalToLogicalPointForPerMonitorDPI(hwnd, ref topLeft) &&
-                PhysicalToLogicalPointForPerMonitorDPI(hwnd, ref bottomRight) &&
-                bottomRight.X > topLeft.X && bottomRight.Y > topLeft.Y)
-            {
-                bounds = new RECT
-                {
-                    Left = topLeft.X,
-                    Top = topLeft.Y,
-                    Right = bottomRight.X,
-                    Bottom = bottomRight.Y
-                };
-                return true;
-            }
+            // shortcut: 回傳實體像素，只在系統 DPI 的螢幕上等於本行程的邏輯座標；混合 DPI 副螢幕會偏移，
+            // 要修得用本行程自己的 hwnd 換算（外部 hwnd 的換算依對方 DPI 感知而定，不能用），等有混合 DPI 硬體能實測再做
+            bounds = dwmRect;
+            return true;
         }
 
         return GetWindowRect(hwnd, out bounds);
