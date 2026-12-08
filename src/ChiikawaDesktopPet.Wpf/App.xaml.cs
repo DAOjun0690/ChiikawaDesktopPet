@@ -390,6 +390,7 @@ public partial class App : Application
     private bool _settingsLoadLocked;
     private bool _autoSaveLoadLocked;
     private ShutdownSessionCoordinator? _shutdownCoordinator;
+    // .ico 的 BitmapDecoder 綁建立它的執行緒，凍結後仍不能跨 STA 共用
     [ThreadStatic]
     private static ImageSource? _cachedWindowIcon;
     [ThreadStatic]
