@@ -532,7 +532,7 @@ public partial class BongoWindow : Window, IClickThroughWindow
         _targetMouseY = (normY - 0.5) * 28.0;
     }
 
-    // LL hook 給的是實體像素，必須用同為實體像素的 SystemInformation.VirtualScreen；SystemParameters 是 DIP，縮放 150% 時右側 1/3 會被夾到 1
+    // LL hook 給的是實體像素，虛擬螢幕也必須是實體像素（GetPhysicalVirtualScreenBounds）；用 DIP 的話縮放 150% 時右側 1/3 會被夾到 1
     internal static (double X, double Y) NormalizeToVirtualScreen(int screenX, int screenY, System.Drawing.Rectangle virtualScreen)
     {
         double width = virtualScreen.Width > 0 ? virtualScreen.Width : 1920;
