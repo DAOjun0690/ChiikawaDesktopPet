@@ -15,7 +15,7 @@ namespace ChiikawaDesktopPet.Wpf;
 /// <summary>
 /// Read-only Markdown speech bubble control based on RichTextBox that supports
 /// shrink-to-fit sizing, text selection, independent Copy/Select-All context menu,
-/// and plain-text clipboard copying mapped back to raw Markdown source.
+/// and plain-text clipboard copying (raw Markdown when everything is selected).
 /// </summary>
 public class SelectableMarkdownBubble : RichTextBox
 {
@@ -169,6 +169,7 @@ public class SelectableMarkdownBubble : RichTextBox
         }
     }
 
+    // 全選才複製原始 Markdown；部分選取複製畫面上的文字，不嘗試還原語法
     public string GetSelectedMarkdownText()
     {
         if (Document == null || Selection.IsEmpty)
@@ -176,11 +177,9 @@ public class SelectableMarkdownBubble : RichTextBox
             return string.Empty;
         }
 
-        return MarkdownBubbleRenderer.ExtractMarkdownForSelection(
-            Document,
-            Selection.Start,
-            Selection.End,
-            RawMarkdown);
+        bool isAll = Selection.Start.CompareTo(Document.ContentStart.GetInsertionPosition(LogicalDirection.Forward)) <= 0
+            && Selection.End.CompareTo(Document.ContentEnd.GetInsertionPosition(LogicalDirection.Backward)) >= 0;
+        return isAll ? RawMarkdown : Selection.Text;
     }
 
     public bool CopySelectionAsPlainText()

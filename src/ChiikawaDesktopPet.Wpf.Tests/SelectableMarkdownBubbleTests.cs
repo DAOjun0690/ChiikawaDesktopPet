@@ -82,116 +82,16 @@ public class SelectableMarkdownBubbleTests
     }
 
     [Fact]
-    public void BoldSelection_FullVsPartial_MapsRawMarkdownCorrectly()
+    public void PartialSelection_CopiesDisplayedText()
     {
         RunInSta(() =>
         {
             var bubble = new SelectableMarkdownBubble();
-            string md = "這是 **非常重要的** 提醒";
-            bubble.RenderMarkdown(md);
+            bubble.RenderMarkdown("這是 **非常重要的** 提醒");
 
             var boldRun = CollectRuns(bubble.Document).First(r => r.Text == "非常重要的");
-
-            // Full bold text selected -> preserves **...**
             bubble.Selection.Select(boldRun.ContentStart, boldRun.ContentEnd);
-            Assert.Equal("**非常重要的**", bubble.GetSelectedMarkdownText());
-
-            // Partial bold text ("重要") selected -> plain substring without **
-            var start = boldRun.ContentStart.GetPositionAtOffset(2);
-            var end = boldRun.ContentStart.GetPositionAtOffset(4);
-            Assert.NotNull(start);
-            Assert.NotNull(end);
-            bubble.Selection.Select(start, end);
-            Assert.Equal("重要", bubble.GetSelectedMarkdownText());
-        });
-    }
-
-    [Fact]
-    public void HyperlinkSelection_FullVsPartial_MapsRawMarkdownCorrectly()
-    {
-        RunInSta(() =>
-        {
-            var bubble = new SelectableMarkdownBubble();
-            string md = "請看 [官方網站](https://example.com) 說明";
-            bubble.RenderMarkdown(md);
-
-            var linkRun = CollectRuns(bubble.Document).First(r => r.Text == "官方網站");
-
-            // Full link text -> preserves [官方網站](https://example.com)
-            bubble.Selection.Select(linkRun.ContentStart, linkRun.ContentEnd);
-            Assert.Equal("[官方網站](https://example.com)", bubble.GetSelectedMarkdownText());
-
-            // Partial link text ("官方") -> plain substring
-            var end = linkRun.ContentStart.GetPositionAtOffset(2);
-            Assert.NotNull(end);
-            bubble.Selection.Select(linkRun.ContentStart, end);
-            Assert.Equal("官方", bubble.GetSelectedMarkdownText());
-        });
-    }
-
-    [Fact]
-    public void InlineCodeSelection_FullVsPartial_MapsRawMarkdownCorrectly()
-    {
-        RunInSta(() =>
-        {
-            var bubble = new SelectableMarkdownBubble();
-            string md = "執行 `dotnet test` 測試";
-            bubble.RenderMarkdown(md);
-
-            var codeRun = CollectRuns(bubble.Document).First(r => r.Text == "dotnet test");
-
-            // Full inline code -> preserves backticks
-            bubble.Selection.Select(codeRun.ContentStart, codeRun.ContentEnd);
-            Assert.Equal("`dotnet test`", bubble.GetSelectedMarkdownText());
-
-            // Partial inline code ("dotnet") -> plain substring
-            var end = codeRun.ContentStart.GetPositionAtOffset(6);
-            Assert.NotNull(end);
-            bubble.Selection.Select(codeRun.ContentStart, end);
-            Assert.Equal("dotnet", bubble.GetSelectedMarkdownText());
-        });
-    }
-
-    [Fact]
-    public void FencedCodeBlock_IsSelectableAndMapsRawMarkdown()
-    {
-        RunInSta(() =>
-        {
-            var bubble = new SelectableMarkdownBubble();
-            string md = "範例：\n```csharp\nvar x = 1;\n```";
-            bubble.RenderMarkdown(md);
-
-            var codeRun = CollectRuns(bubble.Document).First(r => r.Text == "var x = 1;");
-
-            // Partial selection inside code block
-            var end = codeRun.ContentStart.GetPositionAtOffset(5);
-            Assert.NotNull(end);
-            bubble.Selection.Select(codeRun.ContentStart, end);
-            Assert.Equal("var x", bubble.GetSelectedMarkdownText());
-
-            // Full code block selected -> preserves fenced syntax
-            bubble.Selection.Select(codeRun.ContentStart, codeRun.ContentEnd);
-            Assert.Equal("```csharp\nvar x = 1;\n```", bubble.GetSelectedMarkdownText());
-        });
-    }
-
-    [Fact]
-    public void TaskListSelection_TextOnlyVsWholeItem_MapsRawMarkdownCorrectly()
-    {
-        RunInSta(() =>
-        {
-            var bubble = new SelectableMarkdownBubble();
-            string md = "- [x] 買牛奶\n- [ ] 寫程式";
-            bubble.RenderMarkdown(md);
-
-            var milkRun = CollectRuns(bubble.Document).First(r => r.Text.Contains("買牛奶"));
-            // Selecting just the text without checkbox -> plain text
-            bubble.Selection.Select(milkRun.ContentStart, milkRun.ContentEnd);
-            Assert.Equal("買牛奶", bubble.GetSelectedMarkdownText().Trim());
-
-            // Selecting from start of document through end of first item -> includes "- [x] 買牛奶"
-            bubble.Selection.Select(bubble.Document.ContentStart, milkRun.ContentEnd);
-            Assert.Equal("- [x] 買牛奶", bubble.GetSelectedMarkdownText());
+            Assert.Equal("非常重要的", bubble.GetSelectedMarkdownText());
         });
     }
 
