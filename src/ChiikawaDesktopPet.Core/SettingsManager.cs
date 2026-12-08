@@ -184,8 +184,7 @@ public static class SettingsManager
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // 檔案被鎖定時不能覆寫原檔；嘗試備份（若仍被鎖會靜默跳過），並回報 LockedOrIoError 讓呼叫端禁止覆寫
-            try { ProfileManager.BackupUnreadableFile(path); } catch { }
+            // 鎖定不是損壞，不備份成 .corrupt；回報 LockedOrIoError 讓呼叫端整個 session 不寫回
             return (new AppSettings(), PersistenceLoadStatus.LockedOrIoError);
         }
         catch
