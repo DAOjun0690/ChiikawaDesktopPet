@@ -10,6 +10,18 @@ namespace ChiikawaDesktopPet.Wpf.Tests;
 
 public class DialogueAndNotificationTests
 {
+    [Theory]
+    [InlineData(@"\\server\share\a.png", true)]
+    [InlineData("file://server/share/a.png", true)]
+    [InlineData(@"C:\pics\a.png", false)]
+    [InlineData("file:///C:/pics/a.png", false)]
+    [InlineData("assets/a.png", false)]
+    [InlineData("https://example.com/a.png", false)]
+    public void DialogueImageControl_IsUncPath_RejectsNetworkPathsOnly(string path, bool expected)
+    {
+        Assert.Equal(expected, DialogueImageControl.IsUncPath(path));
+    }
+
     private static readonly object StaLock = new();
 
     private static void RunInSta(Action action)

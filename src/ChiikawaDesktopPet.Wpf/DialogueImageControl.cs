@@ -112,7 +112,7 @@ public class DialogueImageControl : Border
         if (string.IsNullOrWhiteSpace(SourceUrl)) return false;
 
         string cleaned = SourceUrl.Trim().Trim('<', '>', '"', '\'').Trim();
-        if (string.IsNullOrWhiteSpace(cleaned)) return false;
+        if (string.IsNullOrWhiteSpace(cleaned) || IsUncPath(cleaned)) return false;
 
         byte[]? data = null;
         if (ImageMemoryCache.TryGetValue(cleaned, out var cached))
@@ -224,12 +224,15 @@ public class DialogueImageControl : Border
         }
     }
 
+    // 網路路徑會在 UI 執行緒上連 SMB（卡住、送出 NTLM 雜湊），只接受本機檔案與 http(s)
+    internal static bool IsUncPath(string path) => Uri.TryCreate(path, UriKind.Absolute, out var uri) && uri.IsUnc;
+
     private static async Task<byte[]?> FetchImageDataAsync(string urlOrPath)
     {
         if (string.IsNullOrWhiteSpace(urlOrPath)) return null;
 
         string cleaned = urlOrPath.Trim().Trim('<', '>', '"', '\'').Trim();
-        if (string.IsNullOrWhiteSpace(cleaned)) return null;
+        if (string.IsNullOrWhiteSpace(cleaned) || IsUncPath(cleaned)) return null;
 
         if (ImageMemoryCache.TryGetValue(cleaned, out var cached))
         {
