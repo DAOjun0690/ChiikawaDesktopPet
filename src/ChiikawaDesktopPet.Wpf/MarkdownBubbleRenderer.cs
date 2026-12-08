@@ -125,54 +125,6 @@ public static class MarkdownBubbleRenderer
     }
 
     public static void Render(
-        TextBlock target,
-        string? markdownText,
-        double baseFontSize = 13.0,
-        TextAlignment alignment = TextAlignment.Center,
-        double maxImageWidth = 260.0,
-        double maxImageHeight = 200.0,
-        Action? onImageLoaded = null,
-        Action<int>? onCheckboxToggled = null)
-    {
-        ArgumentNullException.ThrowIfNull(target);
-
-        target.Inlines.Clear();
-        target.TextAlignment = alignment;
-        target.FontSize = baseFontSize;
-
-        if (string.IsNullOrWhiteSpace(markdownText))
-        {
-            return;
-        }
-
-        string normalized = NormalizeMarkdown(markdownText);
-        MarkdownDocument doc;
-        try
-        {
-            doc = Markdown.Parse(normalized, Pipeline);
-        }
-        catch
-        {
-            // Fallback to plain text on unexpected parser error
-            target.Inlines.Add(new Run(markdownText));
-            return;
-        }
-
-        int checkboxCounter = 0;
-        bool isFirstBlock = true;
-        foreach (var block in doc)
-        {
-            if (!isFirstBlock)
-            {
-                target.Inlines.Add(new LineBreak());
-            }
-
-            RenderBlock(block, target.Inlines, baseFontSize, maxImageWidth, maxImageHeight, onImageLoaded, ref checkboxCounter, onCheckboxToggled, selectableCodeBlocks: false);
-            isFirstBlock = false;
-        }
-    }
-
-    public static void Render(
         FlowDocument document,
         string? markdownText,
         double baseFontSize = 13.0,
@@ -225,7 +177,7 @@ public static class MarkdownBubbleRenderer
                 paragraph.Inlines.Add(new LineBreak());
             }
 
-            RenderBlock(block, paragraph.Inlines, baseFontSize, maxImageWidth, maxImageHeight, onImageLoaded, ref checkboxCounter, onCheckboxToggled, selectableCodeBlocks: true);
+            RenderBlock(block, paragraph.Inlines, baseFontSize, maxImageWidth, maxImageHeight, onImageLoaded, ref checkboxCounter, onCheckboxToggled);
             isFirstBlock = false;
         }
     }
@@ -238,8 +190,7 @@ public static class MarkdownBubbleRenderer
         double maxImageHeight,
         Action? onImageLoaded,
         ref int checkboxCounter,
-        Action<int>? onCheckboxToggled,
-        bool selectableCodeBlocks)
+        Action<int>? onCheckboxToggled)
     {
         switch (block)
         {
@@ -254,7 +205,7 @@ public static class MarkdownBubbleRenderer
                 var headingSpan = new Span { FontWeight = FontWeights.Bold, FontSize = baseFontSize * headingFactor };
                 if (heading.Inline != null)
                 {
-                    RenderInlines(heading.Inline, headingSpan.Inlines, baseFontSize, maxImageWidth, maxImageHeight, onImageLoaded, ref checkboxCounter, onCheckboxToggled, selectableCodeBlocks);
+                    RenderInlines(heading.Inline, headingSpan.Inlines, baseFontSize, maxImageWidth, maxImageHeight, onImageLoaded, ref checkboxCounter, onCheckboxToggled);
                 }
                 inlines.Add(headingSpan);
                 break;
@@ -262,7 +213,7 @@ public static class MarkdownBubbleRenderer
             case ParagraphBlock paragraph:
                 if (paragraph.Inline != null)
                 {
-                    RenderInlines(paragraph.Inline, inlines, baseFontSize, maxImageWidth, maxImageHeight, onImageLoaded, ref checkboxCounter, onCheckboxToggled, selectableCodeBlocks);
+                    RenderInlines(paragraph.Inline, inlines, baseFontSize, maxImageWidth, maxImageHeight, onImageLoaded, ref checkboxCounter, onCheckboxToggled);
                 }
                 break;
 
@@ -278,7 +229,7 @@ public static class MarkdownBubbleRenderer
                 foreach (var child in quote)
                 {
                     if (!firstChild) quoteSpan.Inlines.Add(new LineBreak());
-                    RenderBlock(child, quoteSpan.Inlines, baseFontSize, maxImageWidth, maxImageHeight, onImageLoaded, ref checkboxCounter, onCheckboxToggled, selectableCodeBlocks);
+                    RenderBlock(child, quoteSpan.Inlines, baseFontSize, maxImageWidth, maxImageHeight, onImageLoaded, ref checkboxCounter, onCheckboxToggled);
                     firstChild = false;
                 }
                 inlines.Add(quoteSpan);
@@ -313,23 +264,23 @@ public static class MarkdownBubbleRenderer
                             itemTarget.Add(prefixRun);
                         }
 
-                        RenderListItem(listItem, itemTarget, baseFontSize, maxImageWidth, maxImageHeight, onImageLoaded, isTaskList, isTaskChecked, ref checkboxCounter, onCheckboxToggled, selectableCodeBlocks);
+                        RenderListItem(listItem, itemTarget, baseFontSize, maxImageWidth, maxImageHeight, onImageLoaded, isTaskList, isTaskChecked, ref checkboxCounter, onCheckboxToggled);
                     }
                 }
                 break;
 
             case FencedCodeBlock codeBlock:
-                RenderCodeBlock(codeBlock, inlines, selectableCodeBlocks);
+                RenderCodeBlock(codeBlock, inlines);
                 break;
 
             case CodeBlock plainCodeBlock:
-                RenderCodeBlock(plainCodeBlock, inlines, selectableCodeBlocks);
+                RenderCodeBlock(plainCodeBlock, inlines);
                 break;
 
             default:
                 if (block is LeafBlock leaf && leaf.Inline != null)
                 {
-                    RenderInlines(leaf.Inline, inlines, baseFontSize, maxImageWidth, maxImageHeight, onImageLoaded, ref checkboxCounter, onCheckboxToggled, selectableCodeBlocks);
+                    RenderInlines(leaf.Inline, inlines, baseFontSize, maxImageWidth, maxImageHeight, onImageLoaded, ref checkboxCounter, onCheckboxToggled);
                 }
                 break;
         }
@@ -345,8 +296,7 @@ public static class MarkdownBubbleRenderer
         bool isTaskList,
         bool isTaskChecked,
         ref int checkboxCounter,
-        Action<int>? onCheckboxToggled,
-        bool selectableCodeBlocks)
+        Action<int>? onCheckboxToggled)
     {
         bool firstSub = true;
         foreach (var subBlock in listItem)
@@ -372,7 +322,7 @@ public static class MarkdownBubbleRenderer
 
                     for (var sibling = firstInline.NextSibling; sibling != null; sibling = sibling.NextSibling)
                     {
-                        RenderInline(sibling, taskSpan.Inlines, baseFontSize, maxImageWidth, maxImageHeight, onImageLoaded, ref checkboxCounter, onCheckboxToggled, selectableCodeBlocks);
+                        RenderInline(sibling, taskSpan.Inlines, baseFontSize, maxImageWidth, maxImageHeight, onImageLoaded, ref checkboxCounter, onCheckboxToggled);
                     }
 
                     inlines.Add(taskSpan);
@@ -380,7 +330,7 @@ public static class MarkdownBubbleRenderer
                 }
             }
 
-            RenderBlock(subBlock, inlines, baseFontSize, maxImageWidth, maxImageHeight, onImageLoaded, ref checkboxCounter, onCheckboxToggled, selectableCodeBlocks);
+            RenderBlock(subBlock, inlines, baseFontSize, maxImageWidth, maxImageHeight, onImageLoaded, ref checkboxCounter, onCheckboxToggled);
         }
     }
 
@@ -404,56 +354,32 @@ public static class MarkdownBubbleRenderer
         return false;
     }
 
-    private static void RenderCodeBlock(CodeBlock codeBlock, InlineCollection inlines, bool selectableCodeBlocks)
+    private static void RenderCodeBlock(CodeBlock codeBlock, InlineCollection inlines)
     {
-        string codeText = codeBlock.Lines.ToString().TrimEnd();
-        if (selectableCodeBlocks)
+        var codeSpan = new Span
         {
-            var codeSpan = new Span
-            {
-                FontFamily = new FontFamily("Consolas, Cascadia Code, Courier New, monospace"),
-                FontSize = 11.5,
-                Background = new SolidColorBrush(Color.FromArgb(25, 0, 0, 0))
-            };
-
-            var lines = codeBlock.Lines;
-            int count = lines.Count;
-            while (count > 0 && string.IsNullOrWhiteSpace(lines.Lines[count - 1].Slice.ToString()))
-            {
-                count--;
-            }
-
-            for (int i = 0; i < count; i++)
-            {
-                if (i > 0) codeSpan.Inlines.Add(new LineBreak());
-                var line = lines.Lines[i];
-                string lineText = line.Slice.ToString();
-                var lineRun = new Run(lineText);
-                codeSpan.Inlines.Add(lineRun);
-            }
-
-            inlines.Add(codeSpan);
-            return;
-        }
-
-        var border = new Border
-        {
-            Background = new SolidColorBrush(Color.FromArgb(25, 0, 0, 0)),
-            CornerRadius = new CornerRadius(4),
-            Padding = new Thickness(6, 4, 6, 4),
-            Margin = new Thickness(0, 2, 0, 2),
-            HorizontalAlignment = HorizontalAlignment.Center
-        };
-        var tb = new TextBlock
-        {
-            Text = codeText,
             FontFamily = new FontFamily("Consolas, Cascadia Code, Courier New, monospace"),
             FontSize = 11.5,
-            TextWrapping = TextWrapping.Wrap
+            Background = new SolidColorBrush(Color.FromArgb(25, 0, 0, 0))
         };
-        border.Child = tb;
-        var uic = new InlineUIContainer(border);
-        inlines.Add(uic);
+
+        var lines = codeBlock.Lines;
+        int count = lines.Count;
+        while (count > 0 && string.IsNullOrWhiteSpace(lines.Lines[count - 1].Slice.ToString()))
+        {
+            count--;
+        }
+
+        for (int i = 0; i < count; i++)
+        {
+            if (i > 0) codeSpan.Inlines.Add(new LineBreak());
+            var line = lines.Lines[i];
+            string lineText = line.Slice.ToString();
+            var lineRun = new Run(lineText);
+            codeSpan.Inlines.Add(lineRun);
+        }
+
+        inlines.Add(codeSpan);
     }
 
     private static void RenderInlines(
@@ -464,12 +390,11 @@ public static class MarkdownBubbleRenderer
         double maxImageHeight,
         Action? onImageLoaded,
         ref int checkboxCounter,
-        Action<int>? onCheckboxToggled,
-        bool selectableCodeBlocks)
+        Action<int>? onCheckboxToggled)
     {
         foreach (var inline in container)
         {
-            RenderInline(inline, targetInlines, baseFontSize, maxImageWidth, maxImageHeight, onImageLoaded, ref checkboxCounter, onCheckboxToggled, selectableCodeBlocks);
+            RenderInline(inline, targetInlines, baseFontSize, maxImageWidth, maxImageHeight, onImageLoaded, ref checkboxCounter, onCheckboxToggled);
         }
     }
 
@@ -481,8 +406,7 @@ public static class MarkdownBubbleRenderer
         double maxImageHeight,
         Action? onImageLoaded,
         ref int checkboxCounter,
-        Action<int>? onCheckboxToggled,
-        bool selectableCodeBlocks)
+        Action<int>? onCheckboxToggled)
     {
         switch (inline)
         {
@@ -547,7 +471,7 @@ public static class MarkdownBubbleRenderer
                         span.FontStyle = FontStyles.Italic;
                     }
                 }
-                RenderInlines(emphasis, span.Inlines, baseFontSize, maxImageWidth, maxImageHeight, onImageLoaded, ref checkboxCounter, onCheckboxToggled, selectableCodeBlocks);
+                RenderInlines(emphasis, span.Inlines, baseFontSize, maxImageWidth, maxImageHeight, onImageLoaded, ref checkboxCounter, onCheckboxToggled);
                 targetInlines.Add(span);
                 break;
 
@@ -604,12 +528,12 @@ public static class MarkdownBubbleRenderer
                     };
                 }
 
-                RenderInlines(link, hyperlink.Inlines, baseFontSize, maxImageWidth, maxImageHeight, onImageLoaded, ref checkboxCounter, onCheckboxToggled, selectableCodeBlocks);
+                RenderInlines(link, hyperlink.Inlines, baseFontSize, maxImageWidth, maxImageHeight, onImageLoaded, ref checkboxCounter, onCheckboxToggled);
                 targetInlines.Add(hyperlink);
                 break;
 
             case ContainerInline nested:
-                RenderInlines(nested, targetInlines, baseFontSize, maxImageWidth, maxImageHeight, onImageLoaded, ref checkboxCounter, onCheckboxToggled, selectableCodeBlocks);
+                RenderInlines(nested, targetInlines, baseFontSize, maxImageWidth, maxImageHeight, onImageLoaded, ref checkboxCounter, onCheckboxToggled);
                 break;
 
             default:

@@ -2,7 +2,6 @@
 using System;
 using System.IO;
 using System.Windows;
-using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 
@@ -102,17 +101,14 @@ public partial class TextInputDialog : Window
         string text = InputTextBox.Text;
         if (string.IsNullOrWhiteSpace(text))
         {
-            PreviewBubbleText.Inlines.Clear();
-            PreviewBubbleText.Inlines.Add(new Run("(無內容)")
-            {
-                Foreground = new SolidColorBrush(Color.FromRgb(150, 150, 150)),
-                FontStyle = FontStyles.Italic
-            });
+            PreviewBubbleText.RenderMarkdown("(無內容)", fontSize, alignment);
+            PreviewBubbleText.Document.Foreground = new SolidColorBrush(Color.FromRgb(150, 150, 150));
+            PreviewBubbleText.Document.FontStyle = FontStyles.Italic;
             return;
         }
 
-        MarkdownBubbleRenderer.Render(
-            PreviewBubbleText,
+        // 與實際氣泡用同一個元件，預覽才會一致
+        PreviewBubbleText.RenderMarkdown(
             text,
             fontSize,
             alignment,

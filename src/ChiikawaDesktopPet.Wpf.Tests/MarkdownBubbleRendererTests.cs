@@ -18,6 +18,19 @@ public class MarkdownBubbleRendererTests
 {
     private static readonly object StaLock = new();
 
+    private static Paragraph RenderParagraph(
+        string? markdownText,
+        double baseFontSize = 13.0,
+        TextAlignment alignment = TextAlignment.Center,
+        double maxImageWidth = 260.0,
+        double maxImageHeight = 200.0,
+        Action<int>? onCheckboxToggled = null)
+    {
+        var doc = new FlowDocument();
+        MarkdownBubbleRenderer.Render(doc, markdownText, baseFontSize, alignment, maxImageWidth, maxImageHeight, onCheckboxToggled: onCheckboxToggled);
+        return (Paragraph)doc.Blocks.FirstBlock;
+    }
+
     private static void RunInSta(Action action)
     {
         lock (StaLock)
@@ -76,8 +89,7 @@ public class MarkdownBubbleRendererTests
     {
         RunInSta(() =>
         {
-            var textBlock = new TextBlock();
-            MarkdownBubbleRenderer.Render(textBlock, "哈囉世界！", 14.0, TextAlignment.Left);
+            var textBlock = RenderParagraph("哈囉世界！", 14.0, TextAlignment.Left);
 
             Assert.Equal(TextAlignment.Left, textBlock.TextAlignment);
             Assert.Equal(14.0, textBlock.FontSize);
@@ -94,8 +106,7 @@ public class MarkdownBubbleRendererTests
     {
         RunInSta(() =>
         {
-            var textBlock = new TextBlock();
-            MarkdownBubbleRenderer.Render(textBlock, "**粗體** 與 *斜體* 以及 ~~刪除線~~");
+            var textBlock = RenderParagraph("**粗體** 與 *斜體* 以及 ~~刪除線~~");
 
             var spans = textBlock.Inlines.OfType<Span>().ToList();
             Assert.NotEmpty(spans);
@@ -119,8 +130,7 @@ public class MarkdownBubbleRendererTests
     {
         RunInSta(() =>
         {
-            var textBlock = new TextBlock();
-            MarkdownBubbleRenderer.Render(textBlock, "[安全連結](https://example.com) 與 [不安全連結](cmd://run)");
+            var textBlock = RenderParagraph("[安全連結](https://example.com) 與 [不安全連結](cmd://run)");
 
             var hyperlinks = textBlock.Inlines.OfType<Hyperlink>().ToList();
             Assert.Equal(2, hyperlinks.Count);
@@ -139,8 +149,7 @@ public class MarkdownBubbleRendererTests
     {
         RunInSta(() =>
         {
-            var textBlock = new TextBlock();
-            MarkdownBubbleRenderer.Render(textBlock, "看圖：![小可愛](https://example.com/chiikawa.png)", 13.0, TextAlignment.Center, 280.0, 220.0);
+            var textBlock = RenderParagraph("看圖：![小可愛](https://example.com/chiikawa.png)", 13.0, TextAlignment.Center, 280.0, 220.0);
 
             var uiContainers = textBlock.Inlines.OfType<InlineUIContainer>().ToList();
             Assert.Single(uiContainers);
@@ -159,9 +168,8 @@ public class MarkdownBubbleRendererTests
     {
         RunInSta(() =>
         {
-            var textBlock = new TextBlock();
             string md = @"![1651125986105](C:\Users\JEFF WANG\Pictures\1651125986105.jpg)";
-            MarkdownBubbleRenderer.Render(textBlock, md, 13.0, TextAlignment.Center, 280.0, 220.0);
+            var textBlock = RenderParagraph(md, 13.0, TextAlignment.Center, 280.0, 220.0);
 
             var uiContainers = textBlock.Inlines.OfType<InlineUIContainer>().ToList();
             Assert.Single(uiContainers);
@@ -208,9 +216,8 @@ public class MarkdownBubbleRendererTests
     {
         RunInSta(() =>
         {
-            var textBlock = new TextBlock();
             string md = "### 大標題\n- 項目1\n- 項目2";
-            MarkdownBubbleRenderer.Render(textBlock, md);
+            var textBlock = RenderParagraph(md);
 
             Assert.NotEmpty(textBlock.Inlines);
             // Has bold elements for headings/lists
@@ -291,9 +298,8 @@ public class MarkdownBubbleRendererTests
     {
         RunInSta(() =>
         {
-            var textBlock = new TextBlock();
             string md = "- [ ] 待辦事項\n- [x] 已完成事項\n- [X] 大寫完成事項";
-            MarkdownBubbleRenderer.Render(textBlock, md);
+            var textBlock = RenderParagraph(md);
 
             // Verify no bullet "• " is present
             var runs = textBlock.Inlines.OfType<Run>().ToList();
@@ -324,9 +330,8 @@ public class MarkdownBubbleRendererTests
     {
         RunInSta(() =>
         {
-            var textBlock = new TextBlock();
             string md = "[ ] 買牛奶\n[x] 散步";
-            MarkdownBubbleRenderer.Render(textBlock, md);
+            var textBlock = RenderParagraph(md);
 
             var containers = textBlock.Inlines.OfType<InlineUIContainer>().ToList();
             Assert.Equal(2, containers.Count);
@@ -345,9 +350,8 @@ public class MarkdownBubbleRendererTests
     {
         RunInSta(() =>
         {
-            var textBlock = new TextBlock();
             string md = "任務狀態：[x] 成功 [ ] 失敗";
-            MarkdownBubbleRenderer.Render(textBlock, md);
+            var textBlock = RenderParagraph(md);
 
             var containers = textBlock.Inlines.OfType<InlineUIContainer>().ToList();
             Assert.Equal(2, containers.Count);
@@ -498,10 +502,9 @@ public class MarkdownBubbleRendererTests
     {
         RunInSta(() =>
         {
-            var textBlock = new TextBlock();
             string md = "- [ ] 未完成項目\n- [x] 已完成項目";
 
-            MarkdownBubbleRenderer.Render(textBlock, md);
+            var textBlock = RenderParagraph(md);
 
             // Find all Spans in textBlock
             var spans = textBlock.Inlines.OfType<Span>().ToList();
@@ -525,11 +528,10 @@ public class MarkdownBubbleRendererTests
     {
         RunInSta(() =>
         {
-            var textBlock = new TextBlock();
             string md = "- [ ] 任務一\n- [ ] 任務二";
 
             int clickedIndex = -1;
-            MarkdownBubbleRenderer.Render(textBlock, md, onCheckboxToggled: idx => clickedIndex = idx);
+            var textBlock = RenderParagraph(md, onCheckboxToggled: idx => clickedIndex = idx);
 
             // Find InlineUIContainers
             var uiContainers = new List<InlineUIContainer>();

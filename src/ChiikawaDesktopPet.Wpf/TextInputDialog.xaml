@@ -2,6 +2,7 @@
 <Window x:Class="ChiikawaDesktopPet.Wpf.TextInputDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:ChiikawaDesktopPet.Wpf"
         Title="設定對話文字"
         Width="820"
         Height="580"
@@ -272,12 +273,10 @@
                                 <Border.Effect>
                                     <DropShadowEffect BlurRadius="6" ShadowDepth="2" Opacity="0.3" Direction="270" />
                                 </Border.Effect>
-                                <TextBlock x:Name="PreviewBubbleText"
-                                           TextWrapping="Wrap"
-                                           FontFamily="Microsoft JhengHei, Segoe UI, sans-serif"
-                                           FontSize="13"
-                                           Foreground="#2B2B2B"
-                                           TextAlignment="Center" />
+                                <local:SelectableMarkdownBubble x:Name="PreviewBubbleText"
+                                                                FontFamily="Microsoft JhengHei, Segoe UI, sans-serif"
+                                                                FontSize="13"
+                                                                Foreground="#2B2B2B" />
                             </Border>
 
                             <!-- Pointer Triangle pointing down -->
