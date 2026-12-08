@@ -81,6 +81,28 @@ public class PowerRecoveryTests
     }
 
     [Fact]
+    public void CharacterWindow_SuspendDuringInteraction_ReappearsOnResume()
+    {
+        RunInSta(() =>
+        {
+            var window = new CharacterWindow("chiikawa");
+            window.Show();
+            window.EnterInteractionState();
+            Assert.False(window.IsVisible);
+
+            // App 的順序：先 PauseForSystemSuspend，再由 InteractionCoordinator 取消互動
+            window.PauseForSystemSuspend();
+            window.CancelInteractionState();
+            Assert.False(window.IsVisible);
+
+            window.ResumeFromSystemSuspend();
+            Assert.True(window.IsVisible);
+
+            window.Shutdown();
+        });
+    }
+
+    [Fact]
     public void CrashLogger_RotateIfNeeded_MovesOversizedLogToOldArchive()
     {
         string tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"yahapet_logrot_{Guid.NewGuid():N}");

@@ -1643,6 +1643,9 @@ public partial class CharacterWindow : Window, IClickThroughWindow
 
         if (IsPetHidden || _isInteracting) return;
 
+        // 休眠時取消互動不會 Show（當時 _isSystemSuspended 為真），由這裡補回
+        if (!IsVisible) Show();
+
         if (_attachedHwnd is { } hwnd)
         {
             if (NativeMethods.IsWindow(hwnd) && NativeMethods.IsWindowVisible(hwnd) && !NativeMethods.IsIconic(hwnd) && !NativeMethods.IsZoomed(hwnd))
