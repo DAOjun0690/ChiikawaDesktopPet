@@ -1,5 +1,7 @@
 // src/ChiikawaDesktopPet.Wpf.Tests/AppVersionInfoTests.cs
 using System;
+using System.Reflection;
+using System.Threading;
 using ChiikawaDesktopPet.Wpf;
 using Xunit;
 
@@ -104,5 +106,44 @@ public class AppVersionInfoTests
         Assert.NotEqual("0.0.0", current.Version);
         Assert.StartsWith("關於 / 版本 (v", current.TrayMenuLabel);
         Assert.StartsWith("ChiikawaDesktopPet v", current.TrayTooltipText);
+    }
+
+    [Fact]
+    public void WpfAssembly_HasUnifiedChineseProductAndTitleMetadata()
+    {
+        Assembly wpfAssembly = typeof(App).Assembly;
+
+        var titleAttr = wpfAssembly.GetCustomAttribute<AssemblyTitleAttribute>();
+        var productAttr = wpfAssembly.GetCustomAttribute<AssemblyProductAttribute>();
+
+        Assert.Equal(AppVersionInfo.DisplayName, titleAttr?.Title);
+        Assert.Equal(AppVersionInfo.DisplayName, productAttr?.Product);
+    }
+
+    [Fact]
+    public void TopLevelPetWindows_HaveUnifiedChineseTitle()
+    {
+        string? interactionTitle = null;
+        Exception? threadEx = null;
+
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var interactionWindow = new InteractionWindow();
+                interactionTitle = interactionWindow.Title;
+                interactionWindow.Close();
+            }
+            catch (Exception ex)
+            {
+                threadEx = ex;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+
+        Assert.Null(threadEx);
+        Assert.Equal(AppVersionInfo.DisplayName, interactionTitle);
     }
 }

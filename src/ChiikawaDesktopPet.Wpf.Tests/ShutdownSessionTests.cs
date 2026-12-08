@@ -1,8 +1,6 @@
 // src/ChiikawaDesktopPet.Wpf.Tests/ShutdownSessionTests.cs
 using System;
 using System.Collections.Generic;
-using System.Reflection;
-using System.Threading;
 using ChiikawaDesktopPet.Wpf;
 using Xunit;
 
@@ -138,44 +136,5 @@ public class ShutdownSessionTests
 
         // Disposing scope after ClearBlockReason should not call Destroy again
         Assert.Equal(1, destroyBlockCount);
-    }
-
-    [Fact]
-    public void WpfAssembly_HasUnifiedChineseProductAndTitleMetadata()
-    {
-        Assembly wpfAssembly = typeof(App).Assembly;
-
-        var titleAttr = wpfAssembly.GetCustomAttribute<AssemblyTitleAttribute>();
-        var productAttr = wpfAssembly.GetCustomAttribute<AssemblyProductAttribute>();
-
-        Assert.Equal(AppVersionInfo.DisplayName, titleAttr?.Title);
-        Assert.Equal(AppVersionInfo.DisplayName, productAttr?.Product);
-    }
-
-    [Fact]
-    public void TopLevelPetWindows_HaveUnifiedChineseTitle()
-    {
-        string? interactionTitle = null;
-        Exception? threadEx = null;
-
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                var interactionWindow = new InteractionWindow();
-                interactionTitle = interactionWindow.Title;
-                interactionWindow.Close();
-            }
-            catch (Exception ex)
-            {
-                threadEx = ex;
-            }
-        });
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        thread.Join();
-
-        Assert.Null(threadEx);
-        Assert.Equal(AppVersionInfo.DisplayName, interactionTitle);
     }
 }
