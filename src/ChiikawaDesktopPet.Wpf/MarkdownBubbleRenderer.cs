@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
@@ -47,7 +48,10 @@ public static class MarkdownBubbleRenderer
             return markdownText ?? string.Empty;
         }
 
-        var matches = CheckboxPatternRegex.Matches(markdownText);
+        var codeSpans = FindCodeSpans(markdownText);
+        var matches = CheckboxPatternRegex.Matches(markdownText)
+            .Where(m => !IsInCode(codeSpans, m.Groups[1].Index))
+            .ToList();
         if (targetIndex >= matches.Count)
         {
             return markdownText;
@@ -86,12 +90,26 @@ public static class MarkdownBubbleRenderer
         });
 
         // Normalize standalone line-starting [ ] or [x] to standard list - [ ] / - [x]
-        normalized = StandaloneCheckboxRegex.Replace(normalized, "$1- [$2] ");
+        var codeSpans = FindCodeSpans(normalized);
+        normalized = StandaloneCheckboxRegex.Replace(normalized, m =>
+            IsInCode(codeSpans, m.Groups[2].Index) ? m.Value : m.Result("$1- [$2] "));
 
         // Normalize any remaining inline checkboxes to special private-use tokens
+        codeSpans = FindCodeSpans(normalized);
         return GeneralCheckboxRegex.Replace(normalized, m =>
+            IsInCode(codeSpans, m.Groups[1].Index) ? m.Value :
             m.Groups[1].Value.Equals("x", StringComparison.OrdinalIgnoreCase) ? "\uE001" : "\uE000");
     }
+
+    // 程式碼裡的 [ ] 不是待辦：正規化與勾選計數都略過，兩邊的索引才對得上
+    private static List<SourceSpan> FindCodeSpans(string markdownText) =>
+        Markdown.Parse(markdownText, Pipeline).Descendants()
+            .Where(node => node is CodeBlock or CodeInline)
+            .Select(node => node.Span)
+            .ToList();
+
+    private static bool IsInCode(List<SourceSpan> codeSpans, int index) =>
+        codeSpans.Exists(span => index >= span.Start && index <= span.End);
 
     public static bool ContainsImages(string? text)
     {

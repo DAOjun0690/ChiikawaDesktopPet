@@ -472,6 +472,28 @@ public class MarkdownBubbleRendererTests
     }
 
     [Fact]
+    public void ToggleCheckboxAt_IgnoresCheckboxesInsideCode()
+    {
+        string input = string.Join('\n', "```", "[ ] 範例", "```", "`[ ]` 與 [ ] 真的");
+        string expected = string.Join('\n', "```", "[ ] 範例", "```", "`[ ]` 與 [x] 真的");
+        Assert.Equal(expected, MarkdownBubbleRenderer.ToggleCheckboxAt(input, 0));
+    }
+
+    [Fact]
+    public void Render_CheckboxSyntaxInsideCode_StaysLiteral()
+    {
+        RunInSta(() =>
+        {
+            var doc = new System.Windows.Documents.FlowDocument();
+            MarkdownBubbleRenderer.Render(doc, string.Join('\n', "```", "[ ] 範例", "```", "`[x]`"));
+            string text = new System.Windows.Documents.TextRange(doc.ContentStart, doc.ContentEnd).Text;
+            Assert.Contains("[ ] 範例", text);
+            Assert.Contains("[x]", text);
+            Assert.DoesNotContain("- [ ]", text);
+        });
+    }
+
+    [Fact]
     public void Render_CheckedTaskItem_AppliesStrikethroughAndMutedColor()
     {
         RunInSta(() =>
