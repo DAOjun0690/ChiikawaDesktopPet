@@ -213,6 +213,60 @@ public class ProfileManagerTests
     }
 
     [Fact]
+    public void LoadFromFileWithStatus_PersistentlyLockedFile_ReturnsLockedOrIoError()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"locked_profile_{Guid.NewGuid():N}");
+        string path = Path.Combine(tempDir, "autosave_profile.json");
+        Directory.CreateDirectory(tempDir);
+        File.WriteAllText(path, "{ \"Version\": 1, \"Characters\": [] }");
+
+        try
+        {
+            using var lockStream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None);
+            var (profile, status) = ProfileManager.LoadFromFileWithStatus(path);
+
+            Assert.Null(profile);
+            Assert.Equal(PersistenceLoadStatus.LockedOrIoError, status);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void BackupUnreadableFile_ExistingNonEmptyBackup_PreservesOriginalBackup()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"backup_preserve_{Guid.NewGuid():N}");
+        string path = Path.Combine(tempDir, "autosave_profile.json");
+        Directory.CreateDirectory(tempDir);
+
+        try
+        {
+            File.WriteAllText(path, "{ \"important\": true");
+            string firstBackup = ProfileManager.BackupUnreadableFile(path);
+            Assert.Equal(path + ".corrupt", firstBackup);
+
+            // Second failure with 0-byte file must NOT clobber existing .corrupt
+            File.WriteAllText(path, string.Empty);
+            string emptyAttempt = ProfileManager.BackupUnreadableFile(path);
+            Assert.Equal(firstBackup, emptyAttempt);
+            Assert.Contains("important", File.ReadAllText(firstBackup));
+
+            // Second failure with non-empty file writes a separate timestamped backup
+            File.WriteAllText(path, "{ \"second\": true");
+            string secondBackup = ProfileManager.BackupUnreadableFile(path);
+            Assert.NotEqual(firstBackup, secondBackup);
+            Assert.Contains("important", File.ReadAllText(firstBackup));
+            Assert.Contains("second", File.ReadAllText(secondBackup));
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
     public void SerializeAndDeserialize_WithSavedPosition_RoundTripsSuccessfully()
     {
         var original = new PetProfile

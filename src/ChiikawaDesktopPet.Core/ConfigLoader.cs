@@ -15,13 +15,13 @@ public static class ConfigLoader
 
         try
         {
-            string json = File.ReadAllText(path);
+            string json = SettingsManager.ReadAllTextWithRetry(path);
             var result = JsonSerializer.Deserialize(json, ConfigJsonContext.Default.DictionaryStringCharacterConfig);
             return result != null
                 ? new Dictionary<string, CharacterConfig>(result, StringComparer.OrdinalIgnoreCase)
                 : new Dictionary<string, CharacterConfig>(StringComparer.OrdinalIgnoreCase);
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
             return new Dictionary<string, CharacterConfig>(StringComparer.OrdinalIgnoreCase);
         }

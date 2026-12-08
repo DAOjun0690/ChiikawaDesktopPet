@@ -147,10 +147,12 @@ public static class SettingsManager
         }
     }
 
-    public static AppSettings Load(string? customPath = null)
+    public static AppSettings Load(string? customPath = null) => LoadWithStatus(customPath).Settings;
+
+    public static (AppSettings Settings, PersistenceLoadStatus Status) LoadWithStatus(string? customPath = null)
     {
         string path = customPath ?? GetSettingsFilePath();
-        if (!File.Exists(path)) return new AppSettings();
+        if (!File.Exists(path)) return (new AppSettings(), PersistenceLoadStatus.NotFound);
 
         try
         {
@@ -160,29 +162,64 @@ public static class SettingsManager
                 if (fi.Length == 0)
                 {
                     try { File.Delete(path); } catch { }
-                    return new AppSettings();
+                    return (new AppSettings(), PersistenceLoadStatus.Empty);
                 }
 
                 string json = ReadAllTextWithRetry(path);
                 if (string.IsNullOrWhiteSpace(json))
                 {
                     try { File.Delete(path); } catch { }
-                    return new AppSettings();
+                    return (new AppSettings(), PersistenceLoadStatus.Empty);
                 }
 
-                return JsonSerializer.Deserialize(json, ConfigJsonContext.Default.AppSettings) ?? new AppSettings();
+                var loaded = JsonSerializer.Deserialize(json, ConfigJsonContext.Default.AppSettings);
+                if (loaded != null)
+                {
+                    return (loaded, PersistenceLoadStatus.Loaded);
+                }
+
+                try { ProfileManager.BackupUnreadableFile(path); } catch { }
+                return (new AppSettings(), PersistenceLoadStatus.Corrupt);
             }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // 檔案被鎖定時不能覆寫原檔；嘗試備份（若仍被鎖會靜默跳過），並回報 LockedOrIoError 讓呼叫端禁止覆寫
+            try { ProfileManager.BackupUnreadableFile(path); } catch { }
+            return (new AppSettings(), PersistenceLoadStatus.LockedOrIoError);
         }
         catch
         {
-            // 讀不到就沿用預設值，但先保留原檔：之後的 Save 會覆寫它，香蕉累計等統計會歸零
+            // JSON 損壞等非鎖檔錯誤：先備份原檔再沿用預設值
             try { ProfileManager.BackupUnreadableFile(path); } catch { }
-            return new AppSettings();
+            return (new AppSettings(), PersistenceLoadStatus.Corrupt);
+        }
+    }
+
+    public static void MergeCumulativeStatsFromDisk(AppSettings target, AppSettings disk)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(disk);
+
+        target.Bongo.TotalBananasEaten = Math.Max(target.Bongo.TotalBananasEaten, disk.Bongo.TotalBananasEaten);
+        target.Bongo.TotalCopyPasteCount = Math.Max(target.Bongo.TotalCopyPasteCount, disk.Bongo.TotalCopyPasteCount);
+        target.Bongo.BananaCopyPasteProgress = Math.Max(target.Bongo.BananaCopyPasteProgress, disk.Bongo.BananaCopyPasteProgress);
+
+        if (string.Equals(target.Bongo.DailyBananasEatenDate, disk.Bongo.DailyBananasEatenDate, StringComparison.Ordinal))
+        {
+            target.Bongo.DailyBananasEatenCount = Math.Max(target.Bongo.DailyBananasEatenCount, disk.Bongo.DailyBananasEatenCount);
+            target.Bongo.DailyCopyPasteCount = Math.Max(target.Bongo.DailyCopyPasteCount, disk.Bongo.DailyCopyPasteCount);
+        }
+        else if (string.IsNullOrWhiteSpace(target.Bongo.DailyBananasEatenDate))
+        {
+            target.Bongo.DailyBananasEatenDate = disk.Bongo.DailyBananasEatenDate;
+            target.Bongo.DailyBananasEatenCount = disk.Bongo.DailyBananasEatenCount;
+            target.Bongo.DailyCopyPasteCount = disk.Bongo.DailyCopyPasteCount;
         }
     }
 
     // 防毒、OneDrive 同步常在開機時短暫鎖檔，重試幾次再判定讀取失敗
-    internal static string ReadAllTextWithRetry(string path)
+    internal static string ReadAllTextWithRetry(string path, int maxRetries = 4, int delayMs = 200)
     {
         for (int attempt = 0; ; attempt++)
         {
@@ -190,9 +227,9 @@ public static class SettingsManager
             {
                 return File.ReadAllText(path);
             }
-            catch (IOException) when (attempt < 2)
+            catch (IOException) when (attempt < maxRetries)
             {
-                Thread.Sleep(200);
+                Thread.Sleep(delayMs);
             }
         }
     }
