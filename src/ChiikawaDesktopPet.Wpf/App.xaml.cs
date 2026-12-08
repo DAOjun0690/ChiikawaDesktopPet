@@ -1750,6 +1750,7 @@ public partial class App : Application
             if (!isManual)
             {
                 _autoSaveLoadLocked = true;
+                _trayIcon?.ShowBalloonTip(5000, "自動存檔被鎖定", "自動存檔目前無法讀取，暫停自動存檔以免覆寫；稍後可從系統匣手動還原。", ToolTipIcon.Warning);
             }
             CrashLogger.Warn($"AutoSave profile locked/unreadable at {autoSavePath} (IsManual={isManual}); write-back protection enabled.", "App.AutoSave");
             if (isManual)
