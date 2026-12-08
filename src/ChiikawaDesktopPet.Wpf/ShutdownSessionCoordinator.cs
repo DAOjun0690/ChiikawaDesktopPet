@@ -37,7 +37,7 @@ internal sealed class ShutdownSessionCoordinator
     public IDisposable BeginEditingDialogScope()
     {
         _activeEditingDialogCount++;
-        if (_activeEditingDialogCount == 1 && !_hasBlockReason)
+        if (_activeEditingDialogCount == 1)
         {
             _hasBlockReason = true;
             _createBlockReason(DefaultBlockReason);
@@ -46,13 +46,9 @@ internal sealed class ShutdownSessionCoordinator
         return new EditingDialogScope(this);
     }
 
+    // EditingDialogScope 保證每個 scope 只呼叫一次，計數不會低於 0
     private void EndEditingDialogScope()
     {
-        if (_activeEditingDialogCount <= 0)
-        {
-            return;
-        }
-
         _activeEditingDialogCount--;
         if (_activeEditingDialogCount == 0 && _hasBlockReason)
         {
