@@ -61,5 +61,5 @@
   dotnet build src/ChiikawaDesktopPet.sln --no-restore
   dotnet test src/ChiikawaDesktopPet.sln --no-build
   ```
-- Commit message 採 Conventional Commits 英文前綴（`fix`/`feat`/`perf`/`refactor`/`test`/`docs`）＋繁體中文標題＋精簡條列內文（說明根因與測試結果）。
+- Commit message 採 Conventional Commits 英文前綴（`fix`/`feat`/`perf`/`refactor`/`test`/`docs`）＋繁體中文標題＋精簡條列內文（說明根因、測試結果與實測數據，並寫出被否決的替代方案）；訊息只署名作者本人，不附 `Co-Authored-By` 等 AI 共同作者行。
 - 提交前確認 `git status` 乾淨，不可遺留 `*_wpftmp.csproj` 等編譯暫存檔。
