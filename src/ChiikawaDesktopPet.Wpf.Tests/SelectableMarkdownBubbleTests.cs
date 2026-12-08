@@ -82,16 +82,38 @@ public class SelectableMarkdownBubbleTests
     }
 
     [Fact]
-    public void PartialSelection_CopiesDisplayedText()
+    public void PartialSelection_RestoresMarkdownFormattingAndCheckboxes()
     {
         RunInSta(() =>
         {
             var bubble = new SelectableMarkdownBubble();
-            bubble.RenderMarkdown("這是 **非常重要的** 提醒");
+            bubble.RenderMarkdown("這是 **非常重要的** 提醒與 [官方網站](https://example.com)");
 
             var boldRun = CollectRuns(bubble.Document).First(r => r.Text == "非常重要的");
             bubble.Selection.Select(boldRun.ContentStart, boldRun.ContentEnd);
-            Assert.Equal("非常重要的", bubble.GetSelectedMarkdownText());
+            Assert.Equal("**非常重要的**", bubble.GetSelectedMarkdownText());
+
+            var linkRun = CollectRuns(bubble.Document).First(r => r.Text == "官方網站");
+            bubble.Selection.Select(linkRun.ContentStart, linkRun.ContentEnd);
+            Assert.Equal("[官方網站](https://example.com)", bubble.GetSelectedMarkdownText());
+        });
+    }
+
+    [Fact]
+    public void PartialSelection_MixedStrikeBulletAndTaskCheckboxes_PreservesMarkdownSyntax()
+    {
+        RunInSta(() =>
+        {
+            var bubble = new SelectableMarkdownBubble();
+            string md = "test\n~~sd~~\n- f\n- [x] done\n- [ ] todo";
+            bubble.RenderMarkdown(md);
+
+            var runs = CollectRuns(bubble.Document);
+            var sdRun = runs.First(r => r.Text == "sd");
+            var todoRun = runs.First(r => r.Text.Contains("todo"));
+
+            bubble.Selection.Select(sdRun.ContentStart, todoRun.ContentEnd);
+            Assert.Equal("~~sd~~\n- f\n- [x] done\n- [ ] todo", bubble.GetSelectedMarkdownText());
         });
     }
 

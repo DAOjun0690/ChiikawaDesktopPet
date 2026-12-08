@@ -225,10 +225,7 @@ public partial class CharacterWindow
         if (!_clickThrough && SelectableMarkdownBubble.IsElementInside(e.OriginalSource, BubbleContainer))
         {
             e.Handled = true;
-            if (!SelectableMarkdownBubble.IsElementInside(e.OriginalSource, BubbleText))
-            {
-                BubbleText?.OpenBubbleContextMenu();
-            }
+            BubbleText?.OpenBubbleContextMenu();
             return;
         }
 

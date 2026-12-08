@@ -167,7 +167,7 @@ public class SelectableMarkdownBubble : RichTextBox
         }
     }
 
-    // 全選才複製原始 Markdown；部分選取複製畫面上的文字，不嘗試還原語法
+    // 全選複製原始 Markdown；部分選取沿 Inline 樹還原對應的 Markdown 語法與勾選框（[ ] / [x]）
     public string GetSelectedMarkdownText()
     {
         if (Document == null || Selection.IsEmpty)
@@ -177,7 +177,98 @@ public class SelectableMarkdownBubble : RichTextBox
 
         bool isAll = Selection.Start.CompareTo(Document.ContentStart.GetInsertionPosition(LogicalDirection.Forward)) <= 0
             && Selection.End.CompareTo(Document.ContentEnd.GetInsertionPosition(LogicalDirection.Backward)) >= 0;
-        return isAll ? RawMarkdown : Selection.Text;
+        if (isAll)
+        {
+            return RawMarkdown;
+        }
+
+        var sb = new System.Text.StringBuilder();
+        bool firstParagraph = true;
+        foreach (var para in Document.Blocks.OfType<Paragraph>())
+        {
+            if (para.ElementEnd.CompareTo(Selection.Start) <= 0 || para.ElementStart.CompareTo(Selection.End) >= 0)
+            {
+                continue;
+            }
+            if (!firstParagraph) sb.Append('\n');
+            firstParagraph = false;
+            AppendSelectedInlines(para.Inlines, Selection.Start, Selection.End, sb);
+        }
+
+        return sb.Length > 0 ? sb.ToString() : Selection.Text;
+    }
+
+    private static void AppendSelectedInlines(
+        InlineCollection inlines,
+        TextPointer selStart,
+        TextPointer selEnd,
+        System.Text.StringBuilder sb)
+    {
+        foreach (var inline in inlines)
+        {
+            if (inline.ElementEnd.CompareTo(selStart) <= 0 || inline.ElementStart.CompareTo(selEnd) >= 0)
+            {
+                continue;
+            }
+
+            switch (inline)
+            {
+                case LineBreak:
+                    sb.Append('\n');
+                    break;
+
+                case InlineUIContainer uic:
+                {
+                    string? replacement = MarkdownBubbleRenderer.GetMarkdownReplacement(uic);
+                    if (!string.IsNullOrEmpty(replacement))
+                    {
+                        sb.Append(replacement);
+                    }
+                    break;
+                }
+
+                case Run run:
+                {
+                    var start = selStart.CompareTo(run.ContentStart) > 0 ? selStart : run.ContentStart;
+                    var end = selEnd.CompareTo(run.ContentEnd) < 0 ? selEnd : run.ContentEnd;
+                    if (start.CompareTo(end) >= 0) break;
+
+                    string selectedText = new TextRange(start, end).Text;
+                    if (string.IsNullOrEmpty(selectedText)) break;
+
+                    string? replacement = MarkdownBubbleRenderer.GetMarkdownReplacement(run);
+                    if (!string.IsNullOrEmpty(replacement) &&
+                        start.CompareTo(run.ContentStart) <= 0 &&
+                        end.CompareTo(run.ContentEnd) >= 0)
+                    {
+                        sb.Append(replacement);
+                    }
+                    else
+                    {
+                        string? prefix = MarkdownBubbleRenderer.GetMarkdownPrefix(run);
+                        string? suffix = MarkdownBubbleRenderer.GetMarkdownSuffix(run);
+                        if (!string.IsNullOrEmpty(prefix)) sb.Append(prefix);
+                        sb.Append(selectedText);
+                        if (!string.IsNullOrEmpty(suffix)) sb.Append(suffix);
+                    }
+                    break;
+                }
+
+                case Span span:
+                {
+                    var innerSb = new System.Text.StringBuilder();
+                    AppendSelectedInlines(span.Inlines, selStart, selEnd, innerSb);
+                    if (innerSb.Length == 0) break;
+
+                    string? prefix = MarkdownBubbleRenderer.GetMarkdownPrefix(span);
+                    string? suffix = MarkdownBubbleRenderer.GetMarkdownSuffix(span);
+                    if (!string.IsNullOrEmpty(prefix)) sb.Append(prefix);
+                    sb.Append(innerSb);
+                    if (!string.IsNullOrEmpty(suffix)) sb.Append(suffix);
+                    break;
+                }
+            }
+        }
     }
 
     public bool CopySelectionAsPlainText()
@@ -193,6 +284,10 @@ public class SelectableMarkdownBubble : RichTextBox
 
     public void OpenBubbleContextMenu()
     {
+        if (!IsKeyboardFocusWithin)
+        {
+            Focus();
+        }
         UpdateContextMenuItems();
         _bubbleContextMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
         _bubbleContextMenu.IsOpen = true;

@@ -17,6 +17,32 @@ namespace ChiikawaDesktopPet.Wpf;
 
 public static class MarkdownBubbleRenderer
 {
+    public static readonly DependencyProperty MarkdownPrefixProperty = DependencyProperty.RegisterAttached(
+        "MarkdownPrefix",
+        typeof(string),
+        typeof(MarkdownBubbleRenderer),
+        new PropertyMetadata(null));
+
+    public static readonly DependencyProperty MarkdownSuffixProperty = DependencyProperty.RegisterAttached(
+        "MarkdownSuffix",
+        typeof(string),
+        typeof(MarkdownBubbleRenderer),
+        new PropertyMetadata(null));
+
+    public static readonly DependencyProperty MarkdownReplacementProperty = DependencyProperty.RegisterAttached(
+        "MarkdownReplacement",
+        typeof(string),
+        typeof(MarkdownBubbleRenderer),
+        new PropertyMetadata(null));
+
+    public static string? GetMarkdownPrefix(DependencyObject obj) => (string?)obj.GetValue(MarkdownPrefixProperty);
+    public static void SetMarkdownPrefix(DependencyObject obj, string? value) => obj.SetValue(MarkdownPrefixProperty, value);
+
+    public static string? GetMarkdownSuffix(DependencyObject obj) => (string?)obj.GetValue(MarkdownSuffixProperty);
+    public static void SetMarkdownSuffix(DependencyObject obj, string? value) => obj.SetValue(MarkdownSuffixProperty, value);
+
+    public static string? GetMarkdownReplacement(DependencyObject obj) => (string?)obj.GetValue(MarkdownReplacementProperty);
+    public static void SetMarkdownReplacement(DependencyObject obj, string? value) => obj.SetValue(MarkdownReplacementProperty, value);
     private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder()
         .UsePreciseSourceLocation()
         .UseEmphasisExtras()
@@ -203,6 +229,7 @@ public static class MarkdownBubbleRenderer
                     _ => 1.05
                 };
                 var headingSpan = new Span { FontWeight = FontWeights.Bold, FontSize = baseFontSize * headingFactor };
+                SetMarkdownPrefix(headingSpan, new string('#', Math.Clamp(heading.Level, 1, 6)) + " ");
                 if (heading.Inline != null)
                 {
                     RenderInlines(heading.Inline, headingSpan.Inlines, baseFontSize, maxImageWidth, maxImageHeight, onImageLoaded, ref checkboxCounter, onCheckboxToggled);
@@ -224,6 +251,7 @@ public static class MarkdownBubbleRenderer
                     Foreground = new SolidColorBrush(Color.FromRgb(90, 90, 90))
                 };
                 var quotePrefix = new Run("▎ ");
+                SetMarkdownReplacement(quotePrefix, "> ");
                 quoteSpan.Inlines.Add(quotePrefix);
                 bool firstChild = true;
                 foreach (var child in quote)
@@ -255,6 +283,10 @@ public static class MarkdownBubbleRenderer
                         {
                             string prefix = isOrdered ? $"{itemIndex++}. " : "• ";
                             var prefixRun = new Run(prefix) { FontWeight = FontWeights.Bold };
+                            if (!isOrdered)
+                            {
+                                SetMarkdownReplacement(prefixRun, "- ");
+                            }
                             itemTarget.Add(prefixRun);
                         }
                         else if (isOrdered)
@@ -264,7 +296,7 @@ public static class MarkdownBubbleRenderer
                             itemTarget.Add(prefixRun);
                         }
 
-                        RenderListItem(listItem, itemTarget, baseFontSize, maxImageWidth, maxImageHeight, onImageLoaded, isTaskList, isTaskChecked, ref checkboxCounter, onCheckboxToggled);
+                        RenderListItem(listItem, itemTarget, baseFontSize, maxImageWidth, maxImageHeight, onImageLoaded, isTaskList, isTaskChecked, isOrdered, ref checkboxCounter, onCheckboxToggled);
                     }
                 }
                 break;
@@ -295,6 +327,7 @@ public static class MarkdownBubbleRenderer
         Action? onImageLoaded,
         bool isTaskList,
         bool isTaskChecked,
+        bool isOrdered,
         ref int checkboxCounter,
         Action<int>? onCheckboxToggled)
     {
@@ -311,6 +344,11 @@ public static class MarkdownBubbleRenderer
                 {
                     int currentCheckboxIndex = checkboxCounter++;
                     var checkboxContainer = CreateCheckboxInline(taskList.Checked, baseFontSize, currentCheckboxIndex, onCheckboxToggled);
+                    bool nextStartsWithSpace = firstInline.NextSibling is LiteralInline nextLit &&
+                        nextLit.Content.ToString().StartsWith(' ');
+                    string checkToken = taskList.Checked ? "[x]" : "[ ]";
+                    string listLead = isOrdered ? string.Empty : "- ";
+                    SetMarkdownReplacement(checkboxContainer, nextStartsWithSpace ? $"{listLead}{checkToken}" : $"{listLead}{checkToken} ");
                     inlines.Add(checkboxContainer);
 
                     Span taskSpan = new Span();
@@ -362,6 +400,9 @@ public static class MarkdownBubbleRenderer
             FontSize = 11.5,
             Background = new SolidColorBrush(Color.FromArgb(25, 0, 0, 0))
         };
+        string info = (codeBlock as FencedCodeBlock)?.Info ?? string.Empty;
+        SetMarkdownPrefix(codeSpan, $"```{info}\n");
+        SetMarkdownSuffix(codeSpan, "\n```");
 
         var lines = codeBlock.Lines;
         int count = lines.Count;
@@ -413,6 +454,7 @@ public static class MarkdownBubbleRenderer
             case TaskList taskList:
                 int currentTaskIdx = checkboxCounter++;
                 var taskContainer = CreateCheckboxInline(taskList.Checked, baseFontSize, currentTaskIdx, onCheckboxToggled);
+                SetMarkdownReplacement(taskContainer, taskList.Checked ? "[x]" : "[ ]");
                 targetInlines.Add(taskContainer);
                 break;
 
@@ -432,7 +474,9 @@ public static class MarkdownBubbleRenderer
                                 targetInlines.Add(partRun);
                             }
                             int inlineCheckIdx = checkboxCounter++;
-                            var inlineCheckbox = CreateCheckboxInline(c == '\uE001', baseFontSize, inlineCheckIdx, onCheckboxToggled);
+                            bool isInlineChecked = c == '\uE001';
+                            var inlineCheckbox = CreateCheckboxInline(isInlineChecked, baseFontSize, inlineCheckIdx, onCheckboxToggled);
+                            SetMarkdownReplacement(inlineCheckbox, isInlineChecked ? "[x]" : "[ ]");
                             targetInlines.Add(inlineCheckbox);
                             lastPos = i + 1;
                         }
@@ -456,6 +500,9 @@ public static class MarkdownBubbleRenderer
 
             case EmphasisInline emphasis:
                 Span span = new Span();
+                string delimiter = new string(emphasis.DelimiterChar, Math.Max(1, emphasis.DelimiterCount));
+                SetMarkdownPrefix(span, delimiter);
+                SetMarkdownSuffix(span, delimiter);
                 if (emphasis.DelimiterChar == '~')
                 {
                     span.TextDecorations = TextDecorations.Strikethrough;
@@ -481,6 +528,9 @@ public static class MarkdownBubbleRenderer
                     FontFamily = new FontFamily("Consolas, Cascadia Code, Courier New, monospace"),
                     Background = new SolidColorBrush(Color.FromArgb(30, 0, 0, 0))
                 };
+                string ticks = code.Content.Contains('`') ? "``" : "`";
+                SetMarkdownPrefix(codeRun, ticks);
+                SetMarkdownSuffix(codeRun, ticks);
                 targetInlines.Add(codeRun);
                 break;
 
@@ -496,6 +546,7 @@ public static class MarkdownBubbleRenderer
                 {
                     BaselineAlignment = BaselineAlignment.Center
                 };
+                SetMarkdownReplacement(container, $"![{alt}]({url})");
                 targetInlines.Add(container);
                 break;
 
@@ -506,6 +557,8 @@ public static class MarkdownBubbleRenderer
                     TextDecorations = TextDecorations.Underline,
                     Cursor = System.Windows.Input.Cursors.Hand
                 };
+                SetMarkdownPrefix(hyperlink, "[");
+                SetMarkdownSuffix(hyperlink, $"]({link.Url ?? string.Empty})");
 
                 if (Uri.TryCreate(link.Url, UriKind.Absolute, out var uri) &&
                     (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
