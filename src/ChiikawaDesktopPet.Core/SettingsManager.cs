@@ -196,28 +196,6 @@ public static class SettingsManager
         }
     }
 
-    public static void MergeCumulativeStatsFromDisk(AppSettings target, AppSettings disk)
-    {
-        ArgumentNullException.ThrowIfNull(target);
-        ArgumentNullException.ThrowIfNull(disk);
-
-        target.Bongo.TotalBananasEaten = Math.Max(target.Bongo.TotalBananasEaten, disk.Bongo.TotalBananasEaten);
-        target.Bongo.TotalCopyPasteCount = Math.Max(target.Bongo.TotalCopyPasteCount, disk.Bongo.TotalCopyPasteCount);
-        target.Bongo.BananaCopyPasteProgress = Math.Max(target.Bongo.BananaCopyPasteProgress, disk.Bongo.BananaCopyPasteProgress);
-
-        if (string.Equals(target.Bongo.DailyBananasEatenDate, disk.Bongo.DailyBananasEatenDate, StringComparison.Ordinal))
-        {
-            target.Bongo.DailyBananasEatenCount = Math.Max(target.Bongo.DailyBananasEatenCount, disk.Bongo.DailyBananasEatenCount);
-            target.Bongo.DailyCopyPasteCount = Math.Max(target.Bongo.DailyCopyPasteCount, disk.Bongo.DailyCopyPasteCount);
-        }
-        else if (string.IsNullOrWhiteSpace(target.Bongo.DailyBananasEatenDate))
-        {
-            target.Bongo.DailyBananasEatenDate = disk.Bongo.DailyBananasEatenDate;
-            target.Bongo.DailyBananasEatenCount = disk.Bongo.DailyBananasEatenCount;
-            target.Bongo.DailyCopyPasteCount = disk.Bongo.DailyCopyPasteCount;
-        }
-    }
-
     // 防毒、OneDrive 同步常在開機時短暫鎖檔，重試幾次再判定讀取失敗
     internal static string ReadAllTextWithRetry(string path, int maxRetries = 4, int delayMs = 200)
     {

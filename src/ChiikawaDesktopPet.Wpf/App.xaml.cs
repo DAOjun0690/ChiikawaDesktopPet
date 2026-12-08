@@ -781,6 +781,10 @@ public partial class App : Application
             ContextMenuStrip = _trayContextMenu,
             Text = AppVersionInfo.Current.TrayTooltipText
         };
+        if (_settingsLoadLocked)
+        {
+            _trayIcon.ShowBalloonTip(5000, "設定檔被鎖定", "settings.json 目前無法讀取，本次執行期間的設定變更不會儲存。", ToolTipIcon.Warning);
+        }
         _trayIcon.DoubleClick += (_, _) =>
         {
             if (IsAllHidden)
@@ -1654,31 +1658,10 @@ public partial class App : Application
         }
     }
 
-    private void SaveSettingsSafe(bool isUserInitiated = true)
+    // 啟動時讀不到 settings.json，記憶體裡是預設值；整個 session 都不寫回，免得蓋掉磁碟上的累計統計
+    private void SaveSettingsSafe()
     {
-        if (_settingsLoadLocked)
-        {
-            if (!isUserInitiated)
-            {
-                CrashLogger.Warn("Skipping automatic settings.json save because startup load encountered a file lock.", "App.Settings");
-                return;
-            }
-
-            var (diskSettings, retryStatus) = SettingsManager.LoadWithStatus();
-            if (retryStatus == PersistenceLoadStatus.LockedOrIoError)
-            {
-                CrashLogger.Warn("Skipping settings.json save because the file is still locked.", "App.Settings");
-                return;
-            }
-
-            if (retryStatus == PersistenceLoadStatus.Loaded)
-            {
-                SettingsManager.MergeCumulativeStatsFromDisk(_settings, diskSettings);
-            }
-
-            _settingsLoadLocked = false;
-        }
-
+        if (_settingsLoadLocked) return;
         SettingsManager.Save(_settings);
     }
 
@@ -2250,7 +2233,7 @@ public partial class App : Application
             }
         }
 
-        SaveSettingsSafe(isUserInitiated: false);
+        SaveSettingsSafe();
     }
 
     private void PrepareWindowsForShutdown()

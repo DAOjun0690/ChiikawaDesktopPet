@@ -270,42 +270,6 @@ public class SettingsManagerTests
     }
 
     [Fact]
-    public void MergeCumulativeStatsFromDisk_PreservesHigherStats()
-    {
-        var current = new AppSettings
-        {
-            Bongo = new BongoConfig
-            {
-                TotalBananasEaten = 2,
-                TotalCopyPasteCount = 10,
-                DailyBananasEatenDate = "2026-12-08",
-                DailyBananasEatenCount = 2,
-                DailyCopyPasteCount = 5
-            }
-        };
-        var disk = new AppSettings
-        {
-            Bongo = new BongoConfig
-            {
-                TotalBananasEaten = 500,
-                TotalCopyPasteCount = 1200,
-                BananaCopyPasteProgress = 14,
-                DailyBananasEatenDate = "2026-12-08",
-                DailyBananasEatenCount = 15,
-                DailyCopyPasteCount = 42
-            }
-        };
-
-        SettingsManager.MergeCumulativeStatsFromDisk(current, disk);
-
-        Assert.Equal(500, current.Bongo.TotalBananasEaten);
-        Assert.Equal(1200, current.Bongo.TotalCopyPasteCount);
-        Assert.Equal(14, current.Bongo.BananaCopyPasteProgress);
-        Assert.Equal(15, current.Bongo.DailyBananasEatenCount);
-        Assert.Equal(42, current.Bongo.DailyCopyPasteCount);
-    }
-
-    [Fact]
     public void Load_EmptyFile_CleansUpAndReturnsDefaultSettings()
     {
         string tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
