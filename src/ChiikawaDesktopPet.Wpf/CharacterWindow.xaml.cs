@@ -151,10 +151,6 @@ public partial class CharacterWindow : Window, IClickThroughWindow
                 ClickThroughManager.Instance.Register(this);
             }
 
-            int typeId = InteractionCoordinator.GetCharacterTypeId(CharacterName);
-            NativeMethods.SetProp(hwnd, "ChiikawaDesktopPet_PetType", (IntPtr)typeId);
-            NativeMethods.SetProp(hwnd, "ChiikawaDesktopPet_IsReady", (IntPtr)1);
-
             var source = HwndSource.FromHwnd(hwnd);
             source?.AddHook(WndProc);
 
@@ -211,35 +207,6 @@ public partial class CharacterWindow : Window, IClickThroughWindow
                 }
             }
 
-            if ((uint)msg == InteractionCoordinator.Instance.MessageId)
-            {
-                int cmd = (int)wParam;
-                switch (cmd)
-                {
-                    case InteractionCoordinator.CMD_QUERY:
-                        handled = true;
-                        return (IntPtr)InteractionCoordinator.GetCharacterTypeId(CharacterName);
-
-                    case InteractionCoordinator.CMD_ENTER_INTERACTION:
-                        handled = true;
-                        EnterInteractionState();
-                        return (IntPtr)1;
-
-                    case InteractionCoordinator.CMD_EXIT_INTERACTION:
-                        handled = true;
-                        int targetX = (int)NativeMethods.GetProp(hwnd, "ChiikawaDesktopPet_TargetX");
-                        int targetY = (int)NativeMethods.GetProp(hwnd, "ChiikawaDesktopPet_TargetY");
-                        ExitInteractionState(new PetPoint(targetX, targetY));
-                        return (IntPtr)1;
-
-                    case InteractionCoordinator.CMD_MOVE_TO:
-                        handled = true;
-                        int moveX = (int)NativeMethods.GetProp(hwnd, "ChiikawaDesktopPet_TargetX");
-                        int moveY = (int)NativeMethods.GetProp(hwnd, "ChiikawaDesktopPet_TargetY");
-                        SmoothMoveTo(new PetPoint(moveX, moveY), null);
-                        return (IntPtr)1;
-                }
-            }
         }
         catch (Exception ex)
         {
@@ -1678,10 +1645,6 @@ public partial class CharacterWindow : Window, IClickThroughWindow
             {
                 NativeMethods.SetWindowClickThrough(hwnd, false);
             }
-            NativeMethods.RemoveProp(hwnd, "ChiikawaDesktopPet_PetType");
-            NativeMethods.RemoveProp(hwnd, "ChiikawaDesktopPet_IsReady");
-            NativeMethods.RemoveProp(hwnd, "ChiikawaDesktopPet_TargetX");
-            NativeMethods.RemoveProp(hwnd, "ChiikawaDesktopPet_TargetY");
         }
 
         if (ContextMenu != null)

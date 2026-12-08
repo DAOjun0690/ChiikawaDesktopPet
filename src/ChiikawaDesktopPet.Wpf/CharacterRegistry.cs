@@ -48,24 +48,6 @@ internal static class CharacterRegistry
         All.ToDictionary(c => c.Key, c => c.DisplayName, StringComparer.OrdinalIgnoreCase)
            .ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
-    // Type IDs are derived from array position (1-based); stable as long as this build's
-    // array order matches across the processes exchanging them, which it always does.
-    private static readonly FrozenDictionary<string, int> TypeIdsByKey =
-        All.Select((c, i) => (c.Key, TypeId: i + 1))
-           .ToDictionary(x => x.Key, x => x.TypeId, StringComparer.OrdinalIgnoreCase)
-           .ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
-
-    private static readonly FrozenDictionary<int, string> KeysByTypeId =
-        All.Select((c, i) => (TypeId: i + 1, c.Key))
-           .ToDictionary(x => x.TypeId, x => x.Key)
-           .ToFrozenDictionary();
-
     public static string GetDisplayName(string characterKey) =>
         DisplayNamesByKey.TryGetValue(characterKey, out var name) ? name : characterKey;
-
-    public static int GetTypeId(string characterKey) =>
-        TypeIdsByKey.TryGetValue(characterKey, out var typeId) ? typeId : 0;
-
-    public static string? GetKeyFromTypeId(int typeId) =>
-        KeysByTypeId.TryGetValue(typeId, out var key) ? key : null;
 }

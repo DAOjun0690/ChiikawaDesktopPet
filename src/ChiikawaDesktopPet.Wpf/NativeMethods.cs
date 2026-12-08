@@ -251,10 +251,6 @@ internal static partial class NativeMethods
     public static extern uint RegisterWindowMessage(string lpString);
 
     [DllImport("user32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
-
-    [DllImport("user32.dll", SetLastError = true)]
     public static extern IntPtr SendMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 
     public const int WM_QUERYENDSESSION = 0x0011;
@@ -277,16 +273,6 @@ internal static partial class NativeMethods
         SendMessage(hwnd, WM_SETICON, ICON_SMALL, hIcon);
         SendMessage(hwnd, WM_SETICON, ICON_BIG, hIcon);
     }
-
-    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Auto)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool SetProp(IntPtr hWnd, string lpString, IntPtr hData);
-
-    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Auto)]
-    public static extern IntPtr GetProp(IntPtr hWnd, string lpString);
-
-    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Auto)]
-    public static extern IntPtr RemoveProp(IntPtr hWnd, string lpString);
 
     public const uint MOD_ALT = 0x0001;
     public const uint MOD_CONTROL = 0x0002;
