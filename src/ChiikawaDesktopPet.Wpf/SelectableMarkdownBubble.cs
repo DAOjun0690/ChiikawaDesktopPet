@@ -255,6 +255,9 @@ public class SelectableMarkdownBubble : RichTextBox
 
     private void OnDataObjectCopying(object sender, DataObjectCopyingEventArgs e)
     {
+        // 拖放也會觸發這個事件，不能趁機改寫使用者的剪貼簿
+        if (e.IsDragDrop) return;
+
         string plainText = GetSelectedMarkdownText();
         e.CancelCommand();
         e.Handled = true;
