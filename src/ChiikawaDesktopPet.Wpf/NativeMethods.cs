@@ -692,27 +692,6 @@ internal static partial class NativeMethods
         return bounds;
     }
 
-    internal static System.Drawing.Rectangle ComputeMonitorUnion(System.Collections.Generic.IReadOnlyList<System.Drawing.Rectangle> monitors)
-    {
-        if (monitors.Count == 0)
-        {
-            return System.Drawing.Rectangle.Empty;
-        }
-
-        int minLeft = monitors[0].Left;
-        int minTop = monitors[0].Top;
-        int maxRight = monitors[0].Right;
-        int maxBottom = monitors[0].Bottom;
-
-        for (int i = 1; i < monitors.Count; i++)
-        {
-            var m = monitors[i];
-            if (m.Left < minLeft) minLeft = m.Left;
-            if (m.Top < minTop) minTop = m.Top;
-            if (m.Right > maxRight) maxRight = m.Right;
-            if (m.Bottom > maxBottom) maxBottom = m.Bottom;
-        }
-
-        return new System.Drawing.Rectangle(minLeft, minTop, maxRight - minLeft, maxBottom - minTop);
-    }
+    internal static System.Drawing.Rectangle ComputeMonitorUnion(System.Collections.Generic.IReadOnlyList<System.Drawing.Rectangle> monitors) =>
+        monitors.Count == 0 ? System.Drawing.Rectangle.Empty : System.Linq.Enumerable.Aggregate(monitors, System.Drawing.Rectangle.Union);
 }
