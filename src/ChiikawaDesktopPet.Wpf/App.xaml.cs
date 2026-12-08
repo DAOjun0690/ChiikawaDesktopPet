@@ -827,6 +827,9 @@ public partial class App : Application
             {
                 CrashLogger.Log(ex, "App.OnStartup.RestoreAutoSaveProfile");
                 restored = false;
+                // 下面會用新場景覆寫自動存檔，先保留原檔
+                try { ProfileManager.BackupUnreadableFile(SettingsManager.GetAutoSaveProfilePath()); }
+                catch (Exception backupEx) { CrashLogger.Log(backupEx, "App.OnStartup.RestoreAutoSaveProfile.Backup"); }
             }
         }
 
