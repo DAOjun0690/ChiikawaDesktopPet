@@ -245,6 +245,30 @@ public class SelectableMarkdownBubbleTests
     }
 
     [Fact]
+    public void LostKeyboardFocus_ClearsSelection_UnlessContextMenuOpen()
+    {
+        RunInSta(() =>
+        {
+            var bubble = new SelectableMarkdownBubble();
+            bubble.RenderMarkdown("測試文字");
+            var other = new System.Windows.Controls.Button();
+
+            void RaiseLostFocus() => bubble.RaiseEvent(new System.Windows.Input.KeyboardFocusChangedEventArgs(
+                System.Windows.Input.Keyboard.PrimaryDevice, 0, bubble, other)
+            { RoutedEvent = System.Windows.Input.Keyboard.LostKeyboardFocusEvent });
+
+            bubble.SelectAll();
+            bubble.ContextMenu.IsOpen = true;
+            RaiseLostFocus();
+            Assert.True(bubble.HasSelection);
+
+            bubble.ContextMenu.IsOpen = false;
+            RaiseLostFocus();
+            Assert.False(bubble.HasSelection);
+        });
+    }
+
+    [Fact]
     public void CharacterWindow_BubbleSelection_MarksInteractionActive()
     {
         RunInSta(() =>

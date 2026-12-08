@@ -285,6 +285,19 @@ public class SelectableMarkdownBubble : RichTextBox
         base.OnPreviewMouseRightButtonDown(e);
     }
 
+    // 失焦就清掉選取，否則 HasSelection 一直為真，氣泡計時器永遠暫停；右鍵選單開啟時除外
+    protected override void OnLostKeyboardFocus(KeyboardFocusChangedEventArgs e)
+    {
+        base.OnLostKeyboardFocus(e);
+        if (_bubbleContextMenu.IsOpen
+            || IsElementInside(e.NewFocus, this)
+            || IsElementInside(e.NewFocus, _bubbleContextMenu))
+        {
+            return;
+        }
+        ClearSelection();
+    }
+
     protected override Size MeasureOverride(Size constraint)
     {
         if (Document == null)
