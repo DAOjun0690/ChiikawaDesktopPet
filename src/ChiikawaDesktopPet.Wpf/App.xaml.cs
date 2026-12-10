@@ -1728,8 +1728,10 @@ public partial class App : Application
 
     public void ScheduleAutoSave()
     {
-        if (_isRestoringProfile || !_settings.AutoSaveProfile || IsShuttingDownOrSessionEnding) return;
+        if (_isRestoringProfile || !_settings.AutoSaveProfile) return;
+        // 先記 dirty 再擋關機：關機若被其他程式取消，這段期間的變更仍會在下次存檔寫入
         _isAutoSaveDirty = true;
+        if (IsShuttingDownOrSessionEnding) return;
 
         if (!_hasCompletedStartup || _autoSaveLoadLocked) return;
 
