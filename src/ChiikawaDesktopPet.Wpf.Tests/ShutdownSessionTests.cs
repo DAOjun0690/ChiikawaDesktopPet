@@ -147,19 +147,17 @@ public class ShutdownSessionTests
             performAutoSave: _ => { },
             requestFastShutdown: () => { });
 
-        Assert.False(coordinator.IsShutdownOrSessionEnding);
+        Assert.False(coordinator.IsSessionEndingPending);
 
         Assert.True(coordinator.HandleQueryEndSession());
         Assert.True(coordinator.IsSessionEndingPending);
-        Assert.True(coordinator.IsShutdownOrSessionEnding);
 
         coordinator.HandleEndSession(sessionEnding: false, source: "HotkeyWndProc.WM_ENDSESSION");
         Assert.False(coordinator.IsSessionEndingPending);
-        Assert.False(coordinator.IsShutdownOrSessionEnding);
     }
 
     [Fact]
-    public void HandleEndSession_WhenEnding_SetsShutdownInProgressBeforeCallbacks()
+    public void HandleEndSession_WhenEnding_MarksSessionEndingBeforeCallbacks()
     {
         bool shutdownFlagDuringAutoSave = false;
         bool shutdownFlagDuringFastShutdown = false;
@@ -168,14 +166,13 @@ public class ShutdownSessionTests
         coordinator = new ShutdownSessionCoordinator(
             createBlockReason: _ => { },
             destroyBlockReason: () => { },
-            performAutoSave: _ => shutdownFlagDuringAutoSave = coordinator!.IsShutdownOrSessionEnding,
-            requestFastShutdown: () => shutdownFlagDuringFastShutdown = coordinator!.IsShutdownOrSessionEnding);
+            performAutoSave: _ => shutdownFlagDuringAutoSave = coordinator!.IsSessionEndingPending,
+            requestFastShutdown: () => shutdownFlagDuringFastShutdown = coordinator!.IsSessionEndingPending);
 
         coordinator.HandleEndSession(sessionEnding: true, source: "CharacterWindow.WM_ENDSESSION");
 
         Assert.True(shutdownFlagDuringAutoSave);
         Assert.True(shutdownFlagDuringFastShutdown);
-        Assert.True(coordinator.IsShutdownInProgress);
-        Assert.True(coordinator.IsShutdownOrSessionEnding);
+        Assert.True(coordinator.IsSessionEndingPending);
     }
 }

@@ -451,7 +451,7 @@ public partial class App : Application
 
     private bool IsShuttingDownOrSessionEnding =>
         _isShuttingDown ||
-        (_shutdownCoordinator?.IsShutdownOrSessionEnding ?? false) ||
+        (_shutdownCoordinator?.IsSessionEndingPending ?? false) ||
         Environment.HasShutdownStarted ||
         Dispatcher.HasShutdownStarted;
 
@@ -2363,7 +2363,6 @@ public partial class App : Application
     {
         if (_isShuttingDown) return;
         _isShuttingDown = true;
-        _shutdownCoordinator?.MarkShuttingDown();
         _autoSaveDebounceTimer?.Stop();
 
         _shutdownCoordinator?.ClearBlockReason();
@@ -2404,7 +2403,6 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         _isShuttingDown = true;
-        _shutdownCoordinator?.MarkShuttingDown();
         _autoSaveDebounceTimer?.Stop();
         _autoSaveDebounceTimer = null;
         _autoSaveTimer?.Stop();
