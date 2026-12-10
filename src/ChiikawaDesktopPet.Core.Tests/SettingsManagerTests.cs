@@ -318,4 +318,39 @@ public class SettingsManagerTests
             }
         }
     }
+
+    [Fact]
+    public void CleanupStaleTempFiles_DeletesMatchingTmpFilesAndLeavesUnrelatedFiles()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"yaha_cleanup_tmp_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+
+        try
+        {
+            string staleAutoSave = Path.Combine(tempDir, ".autosave_profile.json.d3a55e44245c4a40b0b33c02eccbef88.tmp");
+            string staleSettings = Path.Combine(tempDir, ".settings.json.abcdef0123456789.tmp");
+            string validAutoSave = Path.Combine(tempDir, "autosave_profile.json");
+            string unrelatedTmp = Path.Combine(tempDir, "other.tmp");
+
+            File.WriteAllText(staleAutoSave, "{ \"truncated\": true");
+            File.WriteAllText(staleSettings, "{ \"partial\": 1");
+            File.WriteAllText(validAutoSave, "{ \"Version\": 1, \"Characters\": [] }");
+            File.WriteAllText(unrelatedTmp, "keep");
+
+            var cleaned = SettingsManager.CleanupStaleTempFiles(tempDir, "autosave_profile.json", "settings.json");
+
+            Assert.Equal(2, cleaned.Count);
+            Assert.False(File.Exists(staleAutoSave));
+            Assert.False(File.Exists(staleSettings));
+            Assert.True(File.Exists(validAutoSave));
+            Assert.True(File.Exists(unrelatedTmp));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
 }

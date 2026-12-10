@@ -17,6 +17,8 @@ internal sealed class ShutdownSessionCoordinator
     private bool _hasBlockReason;
     private bool _hasCompletedAutoSave;
     private bool _hasRequestedFastShutdown;
+    private bool _isSessionEndingPending;
+    private bool _isShutdownInProgress;
 
     public ShutdownSessionCoordinator(
         Action<string> createBlockReason,
@@ -33,6 +35,14 @@ internal sealed class ShutdownSessionCoordinator
     public int ActiveEditingDialogCount => _activeEditingDialogCount;
     public bool HasActiveEditingDialogs => _activeEditingDialogCount > 0;
     public bool HasCompletedAutoSave => _hasCompletedAutoSave;
+    public bool IsSessionEndingPending => _isSessionEndingPending;
+    public bool IsShutdownInProgress => _isShutdownInProgress;
+    public bool IsShutdownOrSessionEnding => _isShutdownInProgress || _isSessionEndingPending;
+
+    public void MarkShuttingDown()
+    {
+        _isShutdownInProgress = true;
+    }
 
     public IDisposable BeginEditingDialogScope()
     {
@@ -74,6 +84,7 @@ internal sealed class ShutdownSessionCoordinator
             return false;
         }
 
+        _isSessionEndingPending = true;
         return true;
     }
 
@@ -84,9 +95,12 @@ internal sealed class ShutdownSessionCoordinator
     {
         if (!sessionEnding)
         {
+            _isSessionEndingPending = false;
             return;
         }
 
+        _isSessionEndingPending = true;
+        _isShutdownInProgress = true;
         ClearBlockReason();
         EnsureShutdownAutoSave(source);
 

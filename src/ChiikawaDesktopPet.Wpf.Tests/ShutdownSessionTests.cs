@@ -137,4 +137,45 @@ public class ShutdownSessionTests
         // Disposing scope after ClearBlockReason should not call Destroy again
         Assert.Equal(1, destroyBlockCount);
     }
+
+    [Fact]
+    public void HandleQueryEndSession_MarksSessionEndingPending_AndCancelledEndSessionClearsIt()
+    {
+        var coordinator = new ShutdownSessionCoordinator(
+            createBlockReason: _ => { },
+            destroyBlockReason: () => { },
+            performAutoSave: _ => { },
+            requestFastShutdown: () => { });
+
+        Assert.False(coordinator.IsShutdownOrSessionEnding);
+
+        Assert.True(coordinator.HandleQueryEndSession());
+        Assert.True(coordinator.IsSessionEndingPending);
+        Assert.True(coordinator.IsShutdownOrSessionEnding);
+
+        coordinator.HandleEndSession(sessionEnding: false, source: "HotkeyWndProc.WM_ENDSESSION");
+        Assert.False(coordinator.IsSessionEndingPending);
+        Assert.False(coordinator.IsShutdownOrSessionEnding);
+    }
+
+    [Fact]
+    public void HandleEndSession_WhenEnding_SetsShutdownInProgressBeforeCallbacks()
+    {
+        bool shutdownFlagDuringAutoSave = false;
+        bool shutdownFlagDuringFastShutdown = false;
+        ShutdownSessionCoordinator? coordinator = null;
+
+        coordinator = new ShutdownSessionCoordinator(
+            createBlockReason: _ => { },
+            destroyBlockReason: () => { },
+            performAutoSave: _ => shutdownFlagDuringAutoSave = coordinator!.IsShutdownOrSessionEnding,
+            requestFastShutdown: () => shutdownFlagDuringFastShutdown = coordinator!.IsShutdownOrSessionEnding);
+
+        coordinator.HandleEndSession(sessionEnding: true, source: "CharacterWindow.WM_ENDSESSION");
+
+        Assert.True(shutdownFlagDuringAutoSave);
+        Assert.True(shutdownFlagDuringFastShutdown);
+        Assert.True(coordinator.IsShutdownInProgress);
+        Assert.True(coordinator.IsShutdownOrSessionEnding);
+    }
 }

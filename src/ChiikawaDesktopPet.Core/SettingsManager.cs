@@ -1,5 +1,6 @@
 // src/ChiikawaDesktopPet.Core/SettingsManager.cs
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using System.Text.Json;
@@ -211,7 +212,11 @@ public static class SettingsManager
         }
     }
 
-    internal static void WriteAllTextAtomically(string path, string content)
+    internal static void WriteAllTextAtomically(
+        string path,
+        string content,
+        bool flushToDisk = true,
+        bool createBackup = false)
     {
         string fullPath = Path.GetFullPath(path);
         string? dir = Path.GetDirectoryName(fullPath);
@@ -230,7 +235,15 @@ public static class SettingsManager
             {
                 writer.Write(content);
                 writer.Flush();
-                fs.Flush(flushToDisk: true);
+                if (flushToDisk)
+                {
+                    fs.Flush(flushToDisk: true);
+                }
+            }
+
+            if (createBackup)
+            {
+                TryUpdateRollingBackup(fullPath);
             }
 
             File.Move(tempPath, fullPath, overwrite: true);
@@ -252,7 +265,67 @@ public static class SettingsManager
         }
     }
 
-    public static void Save(AppSettings settings, string? customPath = null)
+    private static void TryUpdateRollingBackup(string fullPath)
+    {
+        try
+        {
+            var existingInfo = new FileInfo(fullPath);
+            if (existingInfo.Exists && existingInfo.Length > 0)
+            {
+                File.Copy(fullPath, fullPath + ".bak", overwrite: true);
+            }
+        }
+        catch
+        {
+            // Rolling backup failure must never block the primary atomic write
+        }
+    }
+
+    public static List<(string FileName, long Length)> CleanupStaleTempFiles(
+        string directoryPath,
+        params string[] targetFileNames)
+    {
+        var cleaned = new List<(string FileName, long Length)>();
+        if (string.IsNullOrWhiteSpace(directoryPath) || !Directory.Exists(directoryPath) || targetFileNames.Length == 0)
+        {
+            return cleaned;
+        }
+
+        foreach (string targetName in targetFileNames)
+        {
+            if (string.IsNullOrWhiteSpace(targetName)) continue;
+
+            string pattern = $".{targetName}.*.tmp";
+            string[] matches;
+            try
+            {
+                matches = Directory.GetFiles(directoryPath, pattern, SearchOption.TopDirectoryOnly);
+            }
+            catch
+            {
+                continue;
+            }
+
+            foreach (string tmpPath in matches)
+            {
+                try
+                {
+                    var fi = new FileInfo(tmpPath);
+                    long length = fi.Exists ? fi.Length : 0;
+                    File.Delete(tmpPath);
+                    cleaned.Add((Path.GetFileName(tmpPath), length));
+                }
+                catch
+                {
+                    // Ignore locked/in-use temp file
+                }
+            }
+        }
+
+        return cleaned;
+    }
+
+    public static void Save(AppSettings settings, string? customPath = null, bool flushToDisk = true)
     {
         ArgumentNullException.ThrowIfNull(settings);
         string path = customPath ?? GetSettingsFilePath();
@@ -261,7 +334,7 @@ public static class SettingsManager
             lock (FileLock)
             {
                 string json = JsonSerializer.Serialize(settings, ConfigJsonContext.Default.AppSettings);
-                WriteAllTextAtomically(path, json);
+                WriteAllTextAtomically(path, json, flushToDisk: flushToDisk);
             }
         }
         catch

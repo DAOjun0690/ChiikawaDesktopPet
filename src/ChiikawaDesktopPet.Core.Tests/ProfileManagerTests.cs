@@ -354,4 +354,51 @@ public class ProfileManagerTests
             }
         }
     }
+
+    [Fact]
+    public void SaveToFile_WithCreateBackup_PreservesPreviousVersionInBakFile()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"yaha_profile_bak_{Guid.NewGuid():N}");
+        string filePath = Path.Combine(tempDir, "autosave_profile.json");
+        string backupPath = ProfileManager.GetBackupFilePath(filePath);
+
+        try
+        {
+            var first = new PetProfile
+            {
+                Version = 1,
+                Characters =
+                [
+                    new CharacterProfileItem { CharacterName = "chiikawa" },
+                    new CharacterProfileItem { CharacterName = "brachio" }
+                ]
+            };
+            ProfileManager.SaveToFile(filePath, first, flushToDisk: true, createBackup: true);
+            Assert.False(File.Exists(backupPath));
+
+            var second = new PetProfile
+            {
+                Version = 1,
+                Characters = [new CharacterProfileItem { CharacterName = "brachio" }]
+            };
+            ProfileManager.SaveToFile(filePath, second, flushToDisk: false, createBackup: true);
+
+            Assert.True(File.Exists(backupPath));
+            var primaryLoaded = ProfileManager.LoadFromFile(filePath);
+            var backupLoaded = ProfileManager.LoadFromFile(backupPath);
+
+            Assert.NotNull(primaryLoaded);
+            Assert.Single(primaryLoaded.Characters);
+            Assert.NotNull(backupLoaded);
+            Assert.Equal(2, backupLoaded.Characters.Count);
+            Assert.Empty(Directory.GetFiles(tempDir, "*.tmp"));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
 }

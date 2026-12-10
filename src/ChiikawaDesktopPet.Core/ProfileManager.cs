@@ -35,11 +35,13 @@ public static class ProfileManager
         }
     }
 
-    public static void SaveToFile(string path, PetProfile profile)
+    public static string GetBackupFilePath(string path) => path + ".bak";
+
+    public static void SaveToFile(string path, PetProfile profile, bool flushToDisk = true, bool createBackup = false)
     {
         ArgumentNullException.ThrowIfNull(profile);
         string json = Serialize(profile);
-        SettingsManager.WriteAllTextAtomically(path, json);
+        SettingsManager.WriteAllTextAtomically(path, json, flushToDisk: flushToDisk, createBackup: createBackup);
     }
 
     public static PetProfile? LoadFromFile(string path) => LoadFromFileWithStatus(path).Profile;

@@ -382,6 +382,8 @@ public partial class App : Application
     private uint _taskbarCreatedMessage;
     private string? _pendingRecoveryReason;
     private System.Windows.Threading.DispatcherTimer? _autoSaveTimer;
+    private System.Windows.Threading.DispatcherTimer? _autoSaveDebounceTimer;
+    private static readonly TimeSpan AutoSaveDebounceInterval = TimeSpan.FromMilliseconds(500);
     private System.Windows.Threading.DispatcherTimer? _powerRecoveryDebounceTimer;
     private System.Windows.Threading.DispatcherTimer? _powerRecoveryTimer;
     private System.Windows.Threading.DispatcherTimer? _resumeDelayTimer;
@@ -447,8 +449,21 @@ public partial class App : Application
     internal static bool HandleWindowQueryEndSession() =>
         (Current as App)?._shutdownCoordinator?.HandleQueryEndSession() ?? true;
 
-    internal static void HandleWindowEndSession(bool sessionEnding, string source) =>
-        (Current as App)?._shutdownCoordinator?.HandleEndSession(sessionEnding, source);
+    private bool IsShuttingDownOrSessionEnding =>
+        _isShuttingDown ||
+        (_shutdownCoordinator?.IsShutdownOrSessionEnding ?? false) ||
+        Environment.HasShutdownStarted ||
+        Dispatcher.HasShutdownStarted;
+
+    internal static void HandleWindowEndSession(bool sessionEnding, string source)
+    {
+        if (Current is not App app) return;
+        if (!sessionEnding)
+        {
+            CrashLogger.Info($"Session ending cancelled ({source}).", "App.Shutdown");
+        }
+        app._shutdownCoordinator?.HandleEndSession(sessionEnding, source);
+    }
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -864,6 +879,7 @@ public partial class App : Application
             "App.OnStartup");
 
         StartAutoSaveTimer();
+        CleanupStalePersistenceTempFiles();
         StartZOrderWatchdog();
     }
 
@@ -1116,9 +1132,13 @@ public partial class App : Application
         window.SayHiRequested += () => SayHi(instanceId);
         window.Closed += (_, _) =>
         {
-            if (!_isShuttingDown && _instances.ContainsKey(instanceId))
+            if (IsShuttingDownOrSessionEnding) return;
+            if (_instances.ContainsKey(instanceId))
             {
-                KickCharacter(instanceId);
+                CrashLogger.Warn(
+                    $"CharacterWindow closed unexpectedly outside shutdown: {instanceId}. Cleaning up UI state without overwriting autosave.",
+                    "App.Lifecycle");
+                RemoveCharacterInstanceState(instanceId, shutdownWindow: false);
             }
         };
 
@@ -1135,11 +1155,14 @@ public partial class App : Application
         return window;
     }
 
-    private void KickCharacter(string instanceId)
+    private void RemoveCharacterInstanceState(string instanceId, bool shutdownWindow)
     {
         if (_instances.Remove(instanceId, out var data))
         {
-            data.Window.Shutdown();
+            if (shutdownWindow)
+            {
+                data.Window.Shutdown();
+            }
             _playAnimationMenu!.DropDownItems.Remove(data.PlaySubmenu);
             _aliveMenu!.DropDownItems.Remove(data.KickItem);
             _stopResumeMenu!.DropDownItems.Remove(data.StopResumeItem);
@@ -1157,10 +1180,16 @@ public partial class App : Application
             _jumpMenu!.Enabled = false;
             _walkMenu!.Enabled = false;
             _clickThroughMenu!.Enabled = false;
-            if (IsAllHidden)
-            {
-                UnhideAllCharacters();
-            }
+        }
+    }
+
+    private void KickCharacter(string instanceId)
+    {
+        RemoveCharacterInstanceState(instanceId, shutdownWindow: true);
+
+        if (_instances.Count == 0 && IsAllHidden)
+        {
+            UnhideAllCharacters();
         }
 
         ScheduleAutoSave();
@@ -1459,7 +1488,7 @@ public partial class App : Application
     }
 
     // 匯入與還原自動存檔共用：清空場上角色後依 profile 重建，期間暫停全域 Hook 避免滑鼠卡頓
-    private void ReplaceSceneWithProfile(PetProfile profile)
+    private void ReplaceSceneWithProfile(PetProfile profile, bool createBackup = true)
     {
         bool skippedBongoResume = false;
         if (IsAllHidden)
@@ -1511,7 +1540,7 @@ public partial class App : Application
         }
 
         // 還原期間 ScheduleAutoSave 被擋下、dirty 不會設起，必須 force；放在 finally 外，中途丟例外時不會用半套場景覆寫存檔
-        SaveAutoSaveProfile(force: true);
+        SaveAutoSaveProfile(force: true, createBackup: createBackup);
     }
 
     private void ExportProfile()
@@ -1660,16 +1689,18 @@ public partial class App : Application
     }
 
     // 啟動時讀不到 settings.json，記憶體裡是預設值；整個 session 都不寫回，免得蓋掉磁碟上的累計統計
-    private void SaveSettingsSafe()
+    private void SaveSettingsSafe(bool flushToDisk = true)
     {
         if (_settingsLoadLocked) return;
-        SettingsManager.Save(_settings);
+        SettingsManager.Save(_settings, flushToDisk: flushToDisk);
     }
 
-    public void SaveAutoSaveProfile(bool force = false)
+    public void SaveAutoSaveProfile(bool force = false, bool flushToDisk = true, bool createBackup = true)
     {
         if (!_settings.AutoSaveProfile || !_hasCompletedStartup || _autoSaveLoadLocked) return;
         if (!_isAutoSaveDirty && !force) return;
+
+        _autoSaveDebounceTimer?.Stop();
 
         try
         {
@@ -1686,7 +1717,7 @@ public partial class App : Application
             }
 
             string autoSavePath = SettingsManager.GetAutoSaveProfilePath();
-            ProfileManager.SaveToFile(autoSavePath, profile);
+            ProfileManager.SaveToFile(autoSavePath, profile, flushToDisk: flushToDisk, createBackup: createBackup);
             _isAutoSaveDirty = false;
         }
         catch (Exception ex)
@@ -1697,9 +1728,72 @@ public partial class App : Application
 
     public void ScheduleAutoSave()
     {
-        if (_isRestoringProfile || !_settings.AutoSaveProfile) return;
+        if (_isRestoringProfile || !_settings.AutoSaveProfile || IsShuttingDownOrSessionEnding) return;
         _isAutoSaveDirty = true;
-        SaveAutoSaveProfile(force: true);
+
+        if (!_hasCompletedStartup || _autoSaveLoadLocked) return;
+
+        if (_autoSaveDebounceTimer == null)
+        {
+            _autoSaveDebounceTimer = new System.Windows.Threading.DispatcherTimer
+            {
+                Interval = AutoSaveDebounceInterval
+            };
+            _autoSaveDebounceTimer.Tick += (_, _) =>
+            {
+                _autoSaveDebounceTimer?.Stop();
+                if (!IsShuttingDownOrSessionEnding && _isAutoSaveDirty)
+                {
+                    SaveAutoSaveProfile();
+                }
+            };
+        }
+        else
+        {
+            _autoSaveDebounceTimer.Stop();
+        }
+
+        _autoSaveDebounceTimer.Start();
+    }
+
+    private static void CleanupStalePersistenceTempFiles()
+    {
+        try
+        {
+            string? configDir = Path.GetDirectoryName(SettingsManager.GetAutoSaveProfilePath());
+            if (string.IsNullOrEmpty(configDir)) return;
+
+            var cleaned = SettingsManager.CleanupStaleTempFiles(configDir, "autosave_profile.json", "settings.json");
+            foreach (var (fileName, length) in cleaned)
+            {
+                CrashLogger.Warn(
+                    $"Cleaned up stale temp file from interrupted write: {fileName} ({length} bytes).",
+                    "App.AutoSave");
+            }
+        }
+        catch (Exception ex)
+        {
+            CrashLogger.Log(ex, "App.CleanupStalePersistenceTempFiles");
+        }
+    }
+
+    private static PetProfile? TryLoadBackupAutoSaveProfile(string autoSavePath, PersistenceLoadStatus primaryStatus)
+    {
+        string backupPath = ProfileManager.GetBackupFilePath(autoSavePath);
+        if (!File.Exists(backupPath)) return null;
+
+        var (backupProfile, backupStatus) = ProfileManager.LoadFromFileWithStatus(backupPath);
+        if (backupStatus == PersistenceLoadStatus.Loaded &&
+            backupProfile != null &&
+            (backupProfile.Characters.Count > 0 || backupProfile.BongoState != null))
+        {
+            CrashLogger.Warn(
+                $"AutoSave primary file was {primaryStatus}; falling back to rolling backup {backupPath} (Characters={backupProfile.Characters.Count}, HasBongo={backupProfile.BongoState != null}).",
+                "App.AutoSave");
+            return backupProfile;
+        }
+
+        return null;
     }
 
     public bool RestoreAutoSaveProfile(bool isManual = false)
@@ -1778,6 +1872,16 @@ public partial class App : Application
             }
         }
 
+        bool restoredFromBackup = false;
+        if (profile == null || (profile.Characters.Count == 0 && profile.BongoState == null))
+        {
+            if (loadStatus is PersistenceLoadStatus.Corrupt or PersistenceLoadStatus.Empty)
+            {
+                profile = TryLoadBackupAutoSaveProfile(autoSavePath, loadStatus);
+                restoredFromBackup = profile != null;
+            }
+        }
+
         if (profile == null || (profile.Characters.Count == 0 && profile.BongoState == null))
         {
             CrashLogger.Warn($"AutoSave profile is empty or invalid at {autoSavePath} (IsManual={isManual}).", "App.AutoSave");
@@ -1800,7 +1904,7 @@ public partial class App : Application
             (isManual ? $", Foreground={NativeMethods.GetForegroundWindowClassNameSafe()}, {FormatAllPetsDiagnosticSummary()}" : string.Empty),
             "App.AutoSave");
 
-        ReplaceSceneWithProfile(profile);
+        ReplaceSceneWithProfile(profile, createBackup: !restoredFromBackup);
 
         CrashLogger.Info(
             $"RestoreAutoSaveProfile completed. IsManual={isManual}, Bongo=({_bongoWindow?.FormatDiagnosticState() ?? "null"})",
@@ -1836,7 +1940,7 @@ public partial class App : Application
         };
         _autoSaveTimer.Tick += (_, _) =>
         {
-            if (_settings.AutoSaveProfile && !_isShuttingDown && !IsAllHidden && _isAutoSaveDirty)
+            if (_settings.AutoSaveProfile && !IsShuttingDownOrSessionEnding && !IsAllHidden && _isAutoSaveDirty)
             {
                 SaveAutoSaveProfile();
             }
@@ -2215,9 +2319,11 @@ public partial class App : Application
 
     private void PerformShutdownAutoSave(string source)
     {
+        _autoSaveDebounceTimer?.Stop();
+
         if (_settings.AutoSaveProfile && _hasCompletedStartup)
         {
-            SaveAutoSaveProfile(force: true);
+            SaveAutoSaveProfile(force: true, flushToDisk: false);
             CrashLogger.Info(
                 $"Shutdown autosave completed ({source}). Characters={_instances.Count}, HasBongo={_bongoWindow != null && _settings.Bongo.IsEnabled}",
                 "App.AutoSave");
@@ -2235,7 +2341,7 @@ public partial class App : Application
             }
         }
 
-        SaveSettingsSafe();
+        SaveSettingsSafe(flushToDisk: false);
     }
 
     private void PrepareWindowsForShutdown()
@@ -2255,6 +2361,8 @@ public partial class App : Application
     {
         if (_isShuttingDown) return;
         _isShuttingDown = true;
+        _shutdownCoordinator?.MarkShuttingDown();
+        _autoSaveDebounceTimer?.Stop();
 
         _shutdownCoordinator?.ClearBlockReason();
         _shutdownCoordinator?.EnsureShutdownAutoSave(source);
@@ -2294,6 +2402,9 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         _isShuttingDown = true;
+        _shutdownCoordinator?.MarkShuttingDown();
+        _autoSaveDebounceTimer?.Stop();
+        _autoSaveDebounceTimer = null;
         _autoSaveTimer?.Stop();
         _autoSaveTimer = null;
         _powerRecoveryDebounceTimer?.Stop();
