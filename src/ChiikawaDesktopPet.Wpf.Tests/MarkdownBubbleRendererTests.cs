@@ -786,4 +786,54 @@ public class MarkdownBubbleRendererTests
             window.Close();
         });
     }
+
+    [Fact]
+    public void TextInputDialog_NonLfLineBreaks_IndentOutdentAndPrefixTargetCurrentRowOnly()
+    {
+        RunInSta(() =>
+        {
+            // Constructor normalizes standalone \r, \v, \u2028 to \n
+            var initDialog = new TextInputDialog("chiikawa", "## 12/15\n* D表 bug:\r- [ ] 項目一\v- [ ] 項目二\u2028- [ ] 項目三", TextAlignment.Left);
+            Assert.Equal("## 12/15\n* D表 bug:\n- [ ] 項目一\n- [ ] 項目二\n- [ ] 項目三", initDialog.InputTextBox.Text);
+            initDialog.Close();
+
+            // Even if non-\n line breaks are assigned directly to InputTextBox.Text, operations must target the caret's row
+            var dialog = new TextInputDialog("chiikawa", "", TextAlignment.Left);
+            dialog.InputTextBox.Text = "## 12/15\n  * D表 bug:\r    - [ ] 項目一\v- [ ] 項目二\u2028項目三";
+
+            int row4End = dialog.InputTextBox.Text.IndexOf("項目二", StringComparison.Ordinal) + "項目二".Length;
+            dialog.InputTextBox.Select(row4End, 0);
+
+            // Row 4 has no leading spaces -> OutdentButton must be disabled (must not leak Row 2's indent)
+            Assert.False(dialog.OutdentButton.IsEnabled);
+
+            // Indent at Row 4 -> indents ONLY Row 4, NOT Row 2
+            dialog.IndentButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            Assert.Equal("## 12/15\n  * D表 bug:\r    - [ ] 項目一\v  - [ ] 項目二\u2028項目三", dialog.InputTextBox.Text);
+            Assert.Equal(row4End + 2, dialog.InputTextBox.SelectionStart);
+            Assert.True(dialog.OutdentButton.IsEnabled);
+
+            // Outdent at Row 4 -> outdents ONLY Row 4
+            dialog.OutdentButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            Assert.Equal("## 12/15\n  * D表 bug:\r    - [ ] 項目一\v- [ ] 項目二\u2028項目三", dialog.InputTextBox.Text);
+            Assert.Equal(row4End, dialog.InputTextBox.SelectionStart);
+            Assert.False(dialog.OutdentButton.IsEnabled);
+
+            // TaskListButton on Row 5 (after \u2028) -> inserts prefix on Row 5 only
+            int row5Pos = dialog.InputTextBox.Text.IndexOf("項目三", StringComparison.Ordinal);
+            dialog.InputTextBox.Select(row5Pos, 0);
+            dialog.TaskListButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            Assert.Equal("## 12/15\n  * D表 bug:\r    - [ ] 項目一\v- [ ] 項目二\u2028- [ ] 項目三", dialog.InputTextBox.Text);
+
+            dialog.Close();
+        });
+    }
+
+    [Fact]
+    public void NormalizeDialogueText_NormalizesExoticLineBreaksAndPreservesFirstLineIndent()
+    {
+        string input = "  第一行\r第二行\v第三行\u0085第四行\u2028第五行\u2029第六行\r\n第七行  ";
+        string actual = MarkdownBubbleRenderer.NormalizeDialogueText(input);
+        Assert.Equal("  第一行\n第二行\n第三行\n第四行\n第五行\n第六行\n第七行", actual);
+    }
 }

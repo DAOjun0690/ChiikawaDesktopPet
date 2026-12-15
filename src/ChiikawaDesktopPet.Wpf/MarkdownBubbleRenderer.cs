@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
@@ -77,7 +78,38 @@ public static class MarkdownBubbleRenderer
             return string.Empty;
         }
 
-        return text.TrimStart('\r', '\n').TrimEnd();
+        return NormalizeLineBreaks(text, "\n").TrimStart('\n').TrimEnd();
+    }
+
+    internal static string NormalizeLineBreaks(string text, string newLine = "\n")
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return string.Empty;
+        }
+
+        var sb = new StringBuilder(text.Length);
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (c == '\r')
+            {
+                if (i + 1 < text.Length && text[i + 1] == '\n')
+                {
+                    i++;
+                }
+                sb.Append(newLine);
+            }
+            else if (c == '\n' || c == '\v' || c == '\u0085' || c == '\u2028' || c == '\u2029')
+            {
+                sb.Append(newLine);
+            }
+            else
+            {
+                sb.Append(c);
+            }
+        }
+        return sb.ToString();
     }
 
     public static double GetIndentPixels(int indentLevel, double baseFontSize)
@@ -174,7 +206,7 @@ public static class MarkdownBubbleRenderer
 
     private static bool HasAnyIndentedLineOutsideFences(string text)
     {
-        string[] lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+        string[] lines = NormalizeLineBreaks(text, "\n").Split('\n');
         bool inFence = false;
         char fenceChar = '\0';
         int fenceLength = 0;
@@ -324,13 +356,14 @@ public static class MarkdownBubbleRenderer
             return;
         }
 
+        string normalizedMarkdown = NormalizeLineBreaks(markdownText, "\n");
         int checkboxCounter = 0;
-        if (!HasAnyIndentedLineOutsideFences(markdownText))
+        if (!HasAnyIndentedLineOutsideFences(normalizedMarkdown))
         {
             var paragraph = CreateParagraph(baseFontSize, alignment, 0);
             document.Blocks.Add(paragraph);
             RenderMarkdownIntoInlines(
-                markdownText,
+                normalizedMarkdown,
                 paragraph.Inlines,
                 baseFontSize,
                 maxImageWidth,
@@ -343,7 +376,7 @@ public static class MarkdownBubbleRenderer
 
         RenderIndentedLines(
             document,
-            markdownText,
+            normalizedMarkdown,
             baseFontSize,
             alignment,
             maxImageWidth,
@@ -416,7 +449,7 @@ public static class MarkdownBubbleRenderer
         ref int checkboxCounter,
         Action<int>? onCheckboxToggled)
     {
-        string[] lines = markdownText.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+        string[] lines = NormalizeLineBreaks(markdownText, "\n").Split('\n');
         int i = 0;
         while (i < lines.Length)
         {

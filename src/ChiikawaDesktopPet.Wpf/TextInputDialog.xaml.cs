@@ -1,6 +1,8 @@
 // src/ChiikawaDesktopPet.Wpf/TextInputDialog.xaml.cs
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Text;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -40,7 +42,8 @@ public partial class TextInputDialog : Window
         Title = $"設定【{displayName}】對話文字";
         PromptLabel.Text = $"請輸入【{displayName}】頭頂對話框要顯示的文字（支援 Markdown 與圖片語法）：";
 
-        InputTextBox.Text = currentText;
+        InputTextBox.Text = MarkdownBubbleRenderer.NormalizeLineBreaks(currentText, "\n");
+        DataObject.AddPastingHandler(InputTextBox, OnInputTextBoxPasting);
         ResultAlignment = currentAlignment;
         AlignLeftRadio.IsChecked = currentAlignment == TextAlignment.Left;
         AlignCenterRadio.IsChecked = currentAlignment == TextAlignment.Center;
@@ -145,6 +148,27 @@ public partial class TextInputDialog : Window
         UpdateOutdentButtonState();
     }
 
+    private void OnInputTextBoxPasting(object sender, DataObjectPastingEventArgs e)
+    {
+        string? format = e.DataObject.GetDataPresent(DataFormats.UnicodeText)
+            ? DataFormats.UnicodeText
+            : e.DataObject.GetDataPresent(DataFormats.Text)
+                ? DataFormats.Text
+                : null;
+        if (format == null) return;
+
+        if (e.DataObject.GetData(format) is not string pastedText || !ContainsNonStandardLineBreak(pastedText))
+        {
+            return;
+        }
+
+        string normalized = MarkdownBubbleRenderer.NormalizeLineBreaks(pastedText, Environment.NewLine);
+        var dataObject = new DataObject();
+        dataObject.SetData(DataFormats.UnicodeText, normalized);
+        dataObject.SetData(DataFormats.Text, normalized);
+        e.DataObject = dataObject;
+    }
+
     private void UpdateOutdentButtonState()
     {
         if (!_isInitialized || OutdentButton == null || InputTextBox == null) return;
@@ -152,12 +176,12 @@ public partial class TextInputDialog : Window
         string text = InputTextBox.Text;
         GetSelectedLineRange(text, InputTextBox.SelectionStart, InputTextBox.SelectionLength, out int lineRangeStart, out int lineRangeEnd);
         string block = text[lineRangeStart..lineRangeEnd];
-        string[] lines = block.Split('\n');
+        var segments = SplitLinesPreservingBreaks(block);
 
         bool canOutdent = false;
-        foreach (string line in lines)
+        foreach (var seg in segments)
         {
-            if (CountOneOutdentChars(line) > 0)
+            if (CountOneOutdentChars(seg.Content) > 0)
             {
                 canOutdent = true;
                 break;
@@ -274,13 +298,16 @@ public partial class TextInputDialog : Window
 
         GetSelectedLineRange(text, selStart, selLen, out int lineRangeStart, out int lineRangeEnd);
         string block = text[lineRangeStart..lineRangeEnd];
-        string[] lines = block.Split('\n');
-        for (int i = 0; i < lines.Length; i++)
+        var segments = SplitLinesPreservingBreaks(block);
+        var sb = new StringBuilder(block.Length + segments.Count * IndentUnit.Length);
+        foreach (var seg in segments)
         {
-            lines[i] = IndentUnit + lines[i];
+            sb.Append(IndentUnit);
+            sb.Append(seg.Content);
+            sb.Append(seg.LineBreak);
         }
 
-        string replacement = string.Join('\n', lines);
+        string replacement = sb.ToString();
         if (text.Length - block.Length + replacement.Length > InputTextBox.MaxLength)
         {
             InputTextBox.Focus();
@@ -290,8 +317,7 @@ public partial class TextInputDialog : Window
         InputTextBox.Select(lineRangeStart, lineRangeEnd - lineRangeStart);
         InputTextBox.SelectedText = replacement;
 
-        InputTextBox.SelectionStart = selStart + IndentUnit.Length;
-        InputTextBox.SelectionLength = selLen + (lines.Length - 1) * IndentUnit.Length;
+        InputTextBox.Select(selStart + IndentUnit.Length, selLen + (segments.Count - 1) * IndentUnit.Length);
 
         // 預設「置中」時縮排視覺偏移會減半，自動切為「靠左」（使用者仍可手動切回）
         if (AlignCenterRadio.IsChecked == true)
@@ -311,32 +337,36 @@ public partial class TextInputDialog : Window
 
         GetSelectedLineRange(text, selStart, selLen, out int lineRangeStart, out int lineRangeEnd);
         string block = text[lineRangeStart..lineRangeEnd];
-        string[] lines = block.Split('\n');
+        var segments = SplitLinesPreservingBreaks(block);
 
         int totalRemoved = 0;
         int firstLineRemoved = 0;
         int lastLineRemoved = 0;
         int lastLineStart = lineRangeStart;
-        int currentLineStart = lineRangeStart;
-        for (int i = 0; i < lines.Length; i++)
+        var sb = new StringBuilder(block.Length);
+        for (int i = 0; i < segments.Count; i++)
         {
-            int originalLineLen = lines[i].Length;
-            int removed = CountOneOutdentChars(lines[i]);
+            var seg = segments[i];
+            int removed = CountOneOutdentChars(seg.Content);
             if (i == 0)
             {
                 firstLineRemoved = removed;
             }
-            if (i == lines.Length - 1)
+            if (i == segments.Count - 1)
             {
                 lastLineRemoved = removed;
-                lastLineStart = currentLineStart;
+                lastLineStart = lineRangeStart + seg.StartOffsetInBlock;
             }
             if (removed > 0)
             {
-                lines[i] = lines[i][removed..];
+                sb.Append(seg.Content, removed, seg.Content.Length - removed);
                 totalRemoved += removed;
             }
-            currentLineStart += originalLineLen + 1;
+            else
+            {
+                sb.Append(seg.Content);
+            }
+            sb.Append(seg.LineBreak);
         }
 
         if (totalRemoved == 0)
@@ -346,7 +376,7 @@ public partial class TextInputDialog : Window
             return;
         }
 
-        string replacement = string.Join('\n', lines);
+        string replacement = sb.ToString();
         InputTextBox.Select(lineRangeStart, lineRangeEnd - lineRangeStart);
         InputTextBox.SelectedText = replacement;
 
@@ -356,8 +386,7 @@ public partial class TextInputDialog : Window
 
         if (selLen == 0)
         {
-            InputTextBox.SelectionStart = newStart;
-            InputTextBox.SelectionLength = 0;
+            InputTextBox.Select(newStart, 0);
         }
         else
         {
@@ -365,31 +394,106 @@ public partial class TextInputDialog : Window
             int offsetOfEndInLastLine = Math.Max(0, selEnd - lastLineStart);
             int removedAfterEnd = Math.Max(0, lastLineRemoved - offsetOfEndInLastLine);
             int newEnd = selEnd - (totalRemoved - removedAfterEnd);
-            InputTextBox.SelectionStart = newStart;
-            InputTextBox.SelectionLength = Math.Max(0, newEnd - newStart);
+            InputTextBox.Select(newStart, Math.Max(0, newEnd - newStart));
         }
 
         UpdateOutdentButtonState();
         InputTextBox.Focus();
     }
 
+    private readonly record struct LineSegment(string Content, string LineBreak, int StartOffsetInBlock);
+
+    private static bool IsLineBreakChar(char c)
+        => c == '\n' || c == '\r' || c == '\v' || c == '\u0085' || c == '\u2028' || c == '\u2029';
+
+    private static bool ContainsNonStandardLineBreak(string text)
+    {
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (c == '\r')
+            {
+                if (i + 1 < text.Length && text[i + 1] == '\n')
+                {
+                    i++;
+                    continue;
+                }
+                return true;
+            }
+            if (c == '\v' || c == '\u0085' || c == '\u2028' || c == '\u2029')
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static List<LineSegment> SplitLinesPreservingBreaks(string text)
+    {
+        var segments = new List<LineSegment>();
+        int lineStart = 0;
+        int i = 0;
+        while (i < text.Length)
+        {
+            char c = text[i];
+            if (IsLineBreakChar(c))
+            {
+                int breakLen = (c == '\r' && i + 1 < text.Length && text[i + 1] == '\n') ? 2 : 1;
+                segments.Add(new LineSegment(text[lineStart..i], text[i..(i + breakLen)], lineStart));
+                i += breakLen;
+                lineStart = i;
+            }
+            else
+            {
+                i++;
+            }
+        }
+        segments.Add(new LineSegment(text[lineStart..], string.Empty, lineStart));
+        return segments;
+    }
+
     private static void GetSelectedLineRange(string text, int selStart, int selLen, out int lineRangeStart, out int lineRangeEnd)
     {
-        int prevNewline = selStart > 0 ? text.LastIndexOf('\n', selStart - 1) : -1;
-        lineRangeStart = prevNewline < 0 ? 0 : prevNewline + 1;
+        int clampedStart = Math.Clamp(selStart, 0, text.Length);
+        int clampedLen = Math.Clamp(selLen, 0, text.Length - clampedStart);
 
-        int effectiveEnd = selStart + selLen;
-        if (selLen > 0 && effectiveEnd > lineRangeStart && text[effectiveEnd - 1] == '\n')
+        // If caret somehow sits between '\r' and '\n', treat it as end of the preceding line
+        int scanStart = clampedStart - 1;
+        if (clampedStart > 0 && clampedStart < text.Length && text[clampedStart] == '\n' && text[clampedStart - 1] == '\r')
         {
+            scanStart--;
+        }
+
+        lineRangeStart = 0;
+        for (int i = scanStart; i >= 0; i--)
+        {
+            if (IsLineBreakChar(text[i]))
+            {
+                lineRangeStart = i + 1;
+                break;
+            }
+        }
+
+        int effectiveEnd = clampedStart + clampedLen;
+        if (clampedLen > 0 && effectiveEnd > lineRangeStart && IsLineBreakChar(text[effectiveEnd - 1]))
+        {
+            char lastChar = text[effectiveEnd - 1];
             effectiveEnd--;
-            if (effectiveEnd > lineRangeStart && text[effectiveEnd - 1] == '\r')
+            if (lastChar == '\n' && effectiveEnd > lineRangeStart && text[effectiveEnd - 1] == '\r')
             {
                 effectiveEnd--;
             }
         }
 
-        int nextNewline = effectiveEnd < text.Length ? text.IndexOf('\n', effectiveEnd) : -1;
-        lineRangeEnd = nextNewline < 0 ? text.Length : nextNewline;
+        lineRangeEnd = text.Length;
+        for (int i = effectiveEnd; i < text.Length; i++)
+        {
+            if (IsLineBreakChar(text[i]))
+            {
+                lineRangeEnd = i;
+                break;
+            }
+        }
     }
 
     private static int CountOneOutdentChars(string line)
@@ -420,30 +524,32 @@ public partial class TextInputDialog : Window
         if (selLen > 0)
         {
             string selectedText = InputTextBox.SelectedText;
-            var lines = selectedText.Split('\n');
-            for (int i = 0; i < lines.Length; i++)
+            var segments = SplitLinesPreservingBreaks(selectedText);
+            var sb = new StringBuilder(selectedText.Length + segments.Count * prefix.Length);
+            foreach (var seg in segments)
             {
-                int indentLen = GetLeadingIndentLength(lines[i]);
-                lines[i] = lines[i][..indentLen] + prefix + lines[i][indentLen..];
+                int indentLen = GetLeadingIndentLength(seg.Content);
+                sb.Append(seg.Content, 0, indentLen);
+                sb.Append(prefix);
+                sb.Append(seg.Content, indentLen, seg.Content.Length - indentLen);
+                sb.Append(seg.LineBreak);
             }
-            string replacement = string.Join('\n', lines);
+            string replacement = sb.ToString();
             InputTextBox.SelectedText = replacement;
-            InputTextBox.SelectionStart = selStart;
-            InputTextBox.SelectionLength = replacement.Length;
+            InputTextBox.Select(selStart, replacement.Length);
         }
         else
         {
-            int lineStart = selStart > 0 ? text.LastIndexOf('\n', selStart - 1) : -1;
-            int lineBegin = lineStart < 0 ? 0 : lineStart + 1;
+            GetSelectedLineRange(text, selStart, 0, out int lineBegin, out _);
             int insertPos = lineBegin;
             while (insertPos < text.Length && (text[insertPos] == ' ' || text[insertPos] == '\t' || text[insertPos] == '\u3000'))
             {
                 insertPos++;
             }
 
-            InputTextBox.Text = text.Insert(insertPos, prefix);
-            InputTextBox.SelectionStart = selStart >= insertPos ? selStart + prefix.Length : insertPos + prefix.Length;
-            InputTextBox.SelectionLength = 0;
+            InputTextBox.Select(insertPos, 0);
+            InputTextBox.SelectedText = prefix;
+            InputTextBox.Select(selStart >= insertPos ? selStart + prefix.Length : insertPos + prefix.Length, 0);
         }
         InputTextBox.Focus();
     }
