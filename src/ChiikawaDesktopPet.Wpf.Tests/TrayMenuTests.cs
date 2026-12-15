@@ -33,6 +33,7 @@ public class TrayMenuTests
     [InlineData("cinnamoroll", "大耳狗喜拿 (Cinnamoroll)")]
     [InlineData("brachio", "怪怪綠色恐龍 (JOGUMAN 布拉基歐)")]
     [InlineData("kedaengee", "米糕狗 (Kedaengee)")]
+    [InlineData("shark_sashimi", "鯊魚沙西米 (Shark Sashimi)")]
     public void GetCharacterDisplayName_KnownCharacter_ReturnsExpectedDisplayName(string key, string expectedDisplayName)
     {
         string displayName = App.GetCharacterDisplayName(key);
@@ -317,6 +318,33 @@ public class TrayMenuTests
     public void GetAnimationDisplayName_Kedaengee_ReturnsTraditionalChineseDisplayName(string animKey, string expectedDisplayName)
     {
         string displayName = App.GetAnimationDisplayName(animKey, "kedaengee");
+        Assert.Equal(expectedDisplayName, displayName);
+    }
+
+    [Theory]
+    [InlineData("bounce", "開心蹦跳 (高高躍起！)")]
+    [InlineData("wave", "開心揮手 (元氣打招呼)")]
+    [InlineData("hi", "安！打招呼 (抱著喵喵問好)")]
+    [InlineData("hungry", "餓了討吃 (張大嘴喊餓了)")]
+    [InlineData("want", "我要那個 (興奮指指點點)")]
+    [InlineData("thanks", "趴地謝謝 (誠懇道謝)")]
+    [InlineData("angry", "生氣咬喵喵 (氣噗噗啃咬)")]
+    [InlineData("cry", "委屈爆哭 (淚流成河發抖)")]
+    [InlineData("sleep", "晚安蓋被被 (鑽進小窩睡覺)")]
+    [InlineData("phone", "躺床滑手機 (軟爛追劇中)")]
+    [InlineData("eat", "狂啃餅乾 (大口吃掉餅乾)")]
+    [InlineData("ok", "開心比 OK (沒問題交給我)")]
+    [InlineData("roger", "敬禮收到 (收到！！馬上辦)")]
+    [InlineData("hug", "抱住了～ (緊緊抱住喵喵)")]
+    [InlineData("heart", "貼貼冒愛心 (頭頂喵喵超開心)")]
+    [InlineData("burrow", "探頭偷看 (從被窩冒出來)")]
+    [InlineData("poke", "戳戳喵喵 (調皮狂戳中)")]
+    [InlineData("workhard", "辛苦了！ (元氣加油打氣)")]
+    [InlineData("walkleft", "向左搖擺走 (圓滾滾小步走)")]
+    [InlineData("walkright", "向右搖擺走 (圓滾滾小步走)")]
+    public void GetAnimationDisplayName_SharkSashimi_ReturnsTraditionalChineseDisplayName(string animKey, string expectedDisplayName)
+    {
+        string displayName = App.GetAnimationDisplayName(animKey, "shark_sashimi");
         Assert.Equal(expectedDisplayName, displayName);
     }
 

@@ -304,6 +304,29 @@ public partial class App : Application
                 ["knockout"] = "倒地陣亡流淚 (在打翻杯中斷電)",
                 ["walkleft"] = "向左搖擺走 (呆萌小步走)",
                 ["walkright"] = "向右搖擺走 (呆萌小步走)"
+            }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase),
+            ["shark_sashimi"] = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["bounce"] = "開心蹦跳 (高高躍起！)",
+                ["wave"] = "開心揮手 (元氣打招呼)",
+                ["hi"] = "安！打招呼 (抱著喵喵問好)",
+                ["hungry"] = "餓了討吃 (張大嘴喊餓了)",
+                ["want"] = "我要那個 (興奮指指點點)",
+                ["thanks"] = "趴地謝謝 (誠懇道謝)",
+                ["angry"] = "生氣咬喵喵 (氣噗噗啃咬)",
+                ["cry"] = "委屈爆哭 (淚流成河發抖)",
+                ["sleep"] = "晚安蓋被被 (鑽進小窩睡覺)",
+                ["phone"] = "躺床滑手機 (軟爛追劇中)",
+                ["eat"] = "狂啃餅乾 (大口吃掉餅乾)",
+                ["ok"] = "開心比 OK (沒問題交給我)",
+                ["roger"] = "敬禮收到 (收到！！馬上辦)",
+                ["hug"] = "抱住了～ (緊緊抱住喵喵)",
+                ["heart"] = "貼貼冒愛心 (頭頂喵喵超開心)",
+                ["burrow"] = "探頭偷看 (從被窩冒出來)",
+                ["poke"] = "戳戳喵喵 (調皮狂戳中)",
+                ["workhard"] = "辛苦了！ (元氣加油打氣)",
+                ["walkleft"] = "向左搖擺走 (圓滾滾小步走)",
+                ["walkright"] = "向右搖擺走 (圓滾滾小步走)"
             }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase)
         }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 

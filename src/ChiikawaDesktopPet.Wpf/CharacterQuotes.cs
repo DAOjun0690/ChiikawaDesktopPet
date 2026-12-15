@@ -33,7 +33,8 @@ public static class CharacterQuotes
         ["psyduck"] = "呱…？（抱著頭呆呆地望向遠方，腦筋轉個不停）",
         ["cinnamoroll"] = "キミのそばにいるよ。（我會在你身邊喔。）",
         ["brachio"] = "「我們是微小的存在，但這並不代表我們不重要。」（We are tiny, that doesn't mean we aren't important.）",
-        ["kedaengee"] = "今天也辛苦了，一起撐到下班吧!"
+        ["kedaengee"] = "今天也辛苦了，一起撐到下班吧!",
+        ["shark_sashimi"] = "鯊西米參上！餓了～快拿餅乾來，不然我要咬喵喵囉！"
     }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
     public static string GetDefaultQuote(string characterName) =>

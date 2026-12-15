@@ -462,6 +462,30 @@
       "knockout": { "fps": 10 }
     }
   },
+  "shark_sashimi": {
+    "animations": {
+      "walkleft": { "fps": 12 },
+      "walkright": { "fps": 12 },
+      "bounce": { "fps": 14 },
+      "wave": { "fps": 10 },
+      "hi": { "fps": 10 },
+      "hungry": { "fps": 14 },
+      "want": { "fps": 12 },
+      "thanks": { "fps": 10 },
+      "angry": { "fps": 14 },
+      "cry": { "fps": 14 },
+      "sleep": { "fps": 8 },
+      "phone": { "fps": 8 },
+      "eat": { "fps": 12 },
+      "ok": { "fps": 10 },
+      "roger": { "fps": 10 },
+      "hug": { "fps": 10 },
+      "heart": { "fps": 10 },
+      "burrow": { "fps": 10 },
+      "poke": { "fps": 12 },
+      "workhard": { "fps": 12 }
+    }
+  },
   "coanimations": {
     "animations": {
       "chiikawa_momonga": { "fps": 15 }

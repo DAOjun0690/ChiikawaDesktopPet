@@ -858,4 +858,44 @@ public class DefaultAnimationTests
             window.Close();
         });
     }
+
+    [Fact]
+    public void CharacterWindow_SharkSashimi_InitializesAndDiscoversAllAnimations()
+    {
+        RunInSta(() =>
+        {
+            var window = new CharacterWindow("shark_sashimi");
+            var allAnimations = window.AllAnimationNames();
+            Assert.Contains("walkleft", allAnimations, StringComparer.OrdinalIgnoreCase);
+            Assert.Contains("walkright", allAnimations, StringComparer.OrdinalIgnoreCase);
+            Assert.Contains("bounce", allAnimations, StringComparer.OrdinalIgnoreCase);
+            Assert.Contains("wave", allAnimations, StringComparer.OrdinalIgnoreCase);
+            Assert.Contains("hi", allAnimations, StringComparer.OrdinalIgnoreCase);
+            Assert.Contains("hungry", allAnimations, StringComparer.OrdinalIgnoreCase);
+            Assert.Contains("want", allAnimations, StringComparer.OrdinalIgnoreCase);
+            Assert.Contains("thanks", allAnimations, StringComparer.OrdinalIgnoreCase);
+            Assert.Contains("angry", allAnimations, StringComparer.OrdinalIgnoreCase);
+            Assert.Contains("cry", allAnimations, StringComparer.OrdinalIgnoreCase);
+            Assert.Contains("sleep", allAnimations, StringComparer.OrdinalIgnoreCase);
+            Assert.Contains("phone", allAnimations, StringComparer.OrdinalIgnoreCase);
+            Assert.Contains("eat", allAnimations, StringComparer.OrdinalIgnoreCase);
+            Assert.Contains("ok", allAnimations, StringComparer.OrdinalIgnoreCase);
+            Assert.Contains("roger", allAnimations, StringComparer.OrdinalIgnoreCase);
+            Assert.Contains("hug", allAnimations, StringComparer.OrdinalIgnoreCase);
+            Assert.Contains("heart", allAnimations, StringComparer.OrdinalIgnoreCase);
+            Assert.Contains("burrow", allAnimations, StringComparer.OrdinalIgnoreCase);
+            Assert.Contains("poke", allAnimations, StringComparer.OrdinalIgnoreCase);
+            Assert.Contains("workhard", allAnimations, StringComparer.OrdinalIgnoreCase);
+
+            var inPlace = window.InPlaceAnimationNames();
+            Assert.Contains("bounce", inPlace, StringComparer.OrdinalIgnoreCase);
+            Assert.Contains("eat", inPlace, StringComparer.OrdinalIgnoreCase);
+            Assert.Contains("sleep", inPlace, StringComparer.OrdinalIgnoreCase);
+            Assert.Contains("phone", inPlace, StringComparer.OrdinalIgnoreCase);
+            Assert.Contains("workhard", inPlace, StringComparer.OrdinalIgnoreCase);
+
+            Assert.NotNull(window.SpriteImage);
+            window.Close();
+        });
+    }
 }

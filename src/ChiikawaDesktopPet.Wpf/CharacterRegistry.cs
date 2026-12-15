@@ -38,7 +38,8 @@ internal static class CharacterRegistry
         ("psyduck", "精靈寶可夢 可達鴨 (Psyduck)", true),
         ("cinnamoroll", "大耳狗喜拿 (Cinnamoroll)", true),
         ("brachio", "怪怪綠色恐龍 (JOGUMAN 布拉基歐)", true),
-        ("kedaengee", "米糕狗 (Kedaengee)", true)
+        ("kedaengee", "米糕狗 (Kedaengee)", true),
+        ("shark_sashimi", "鯊魚沙西米 (Shark Sashimi)", true)
     ];
 
     public static readonly string[] AutoSpawnCandidates =
