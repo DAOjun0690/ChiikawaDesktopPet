@@ -1397,7 +1397,8 @@ public partial class BongoWindow : Window, IClickThroughWindow
         double imageMaxHeight = 200.0,
         bool showPreview = true)
     {
-        _config.DialogueText = string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+        string normalizedDialogue = MarkdownBubbleRenderer.NormalizeDialogueText(text);
+        _config.DialogueText = string.IsNullOrEmpty(normalizedDialogue) ? null : normalizedDialogue;
         _config.DialogueAlignment = alignment.ToString();
         _config.DialogueFontSize = Math.Clamp(fontSize, 9.0, 36.0);
         _config.DialogueImageMaxWidth = imageMaxWidth > 0 ? imageMaxWidth : 260.0;

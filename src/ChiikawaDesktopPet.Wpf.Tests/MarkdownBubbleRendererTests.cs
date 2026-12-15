@@ -626,4 +626,164 @@ public class MarkdownBubbleRendererTests
             window.Close();
         });
     }
+
+    [Fact]
+    public void Render_IndentedPlainText_AppliesLeftMarginAndDoesNotBecomeCodeBlock()
+    {
+        RunInSta(() =>
+        {
+            var doc = new FlowDocument();
+            MarkdownBubbleRenderer.Render(doc, "沒有縮排\n\t我有縮排\n\t\t兩層縮排", baseFontSize: 13.0, alignment: TextAlignment.Left);
+
+            var paragraphs = doc.Blocks.OfType<Paragraph>().ToList();
+            Assert.Equal(3, paragraphs.Count);
+            Assert.Equal(0.0, paragraphs[0].Margin.Left);
+            Assert.Equal(26.0, paragraphs[1].Margin.Left);
+            Assert.Equal(52.0, paragraphs[2].Margin.Left);
+
+            // Indented plain text must NOT be rendered as a monospace code block
+            Assert.All(paragraphs, p =>
+            {
+                Assert.DoesNotContain(p.Inlines.OfType<Span>(), s =>
+                    s.FontFamily != null && s.FontFamily.Source.Contains("Consolas", StringComparison.OrdinalIgnoreCase));
+            });
+
+            Assert.Equal("沒有縮排", paragraphs[0].Inlines.OfType<Run>().First().Text);
+            Assert.Equal("我有縮排", paragraphs[1].Inlines.OfType<Run>().First().Text);
+            Assert.Equal("兩層縮排", paragraphs[2].Inlines.OfType<Run>().First().Text);
+        });
+    }
+
+    [Fact]
+    public void Render_SpacesAndFullWidthIndent_AndMaxLevelClamping()
+    {
+        RunInSta(() =>
+        {
+            var doc = new FlowDocument();
+            string md = "  兩空白\n    四空白\n\u3000全形空白\n\t\t\t\t\t\t\t超過上限";
+            MarkdownBubbleRenderer.Render(doc, md, baseFontSize: 13.0, alignment: TextAlignment.Left);
+
+            var paragraphs = doc.Blocks.OfType<Paragraph>().ToList();
+            Assert.Equal(4, paragraphs.Count);
+            Assert.Equal(26.0, paragraphs[0].Margin.Left);
+            Assert.Equal(52.0, paragraphs[1].Margin.Left);
+            Assert.Equal(26.0, paragraphs[2].Margin.Left);
+            Assert.Equal(MarkdownBubbleRenderer.MaxIndentLevel * 26.0, paragraphs[3].Margin.Left);
+        });
+    }
+
+    [Fact]
+    public void Render_NestedListsAndIndentedTaskCheckbox_WorksAndToggles()
+    {
+        RunInSta(() =>
+        {
+            string md = "- 父項目\n\t- 子項目\n\t\t- [ ] 孫待辦";
+            var doc = new FlowDocument();
+            int toggledIndex = -1;
+            MarkdownBubbleRenderer.Render(doc, md, baseFontSize: 13.0, alignment: TextAlignment.Left, onCheckboxToggled: idx => toggledIndex = idx);
+
+            var paragraphs = doc.Blocks.OfType<Paragraph>().ToList();
+            Assert.Equal(3, paragraphs.Count);
+            Assert.Equal(0.0, paragraphs[0].Margin.Left);
+            Assert.Equal(26.0, paragraphs[1].Margin.Left);
+            Assert.Equal(52.0, paragraphs[2].Margin.Left);
+
+            var checkbox = paragraphs[2].Inlines.OfType<InlineUIContainer>().Single();
+            var border = Assert.IsType<Border>(checkbox.Child);
+            border.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+            {
+                RoutedEvent = UIElement.MouseLeftButtonDownEvent
+            });
+            Assert.Equal(0, toggledIndex);
+
+            string toggled = MarkdownBubbleRenderer.ToggleCheckboxAt(md, 0);
+            Assert.Equal("- 父項目\n\t- 子項目\n\t\t- [x] 孫待辦", toggled);
+        });
+    }
+
+    [Fact]
+    public void Render_FencedCodeBlock_PreservesInternalTabIndentation()
+    {
+        RunInSta(() =>
+        {
+            var doc = new FlowDocument();
+            string md = "```\n\tint x = 1;\n```";
+            MarkdownBubbleRenderer.Render(doc, md, baseFontSize: 13.0, alignment: TextAlignment.Left);
+
+            var paragraphs = doc.Blocks.OfType<Paragraph>().ToList();
+            Assert.Single(paragraphs);
+            Assert.Equal(0.0, paragraphs[0].Margin.Left);
+
+            string text = new TextRange(doc.ContentStart, doc.ContentEnd).Text;
+            Assert.Contains("\tint x = 1;", text);
+        });
+    }
+
+    [Fact]
+    public void TextInputDialog_IndentOutdentButtons_UseTwoSpacesUpdateButtonStateAndPreserveSelection()
+    {
+        RunInSta(() =>
+        {
+            var dialog = new TextInputDialog("chiikawa", "沒有縮排\n我有縮排", TextAlignment.Center);
+            Assert.True(dialog.AlignCenterRadio.IsChecked);
+            Assert.False(dialog.OutdentButton.IsEnabled);
+
+            // Move caret to middle of second line and indent -> inserts 2 spaces at line start
+            int line2Pos = dialog.InputTextBox.Text.IndexOf("我有縮排", StringComparison.Ordinal);
+            dialog.InputTextBox.SelectionStart = line2Pos + 2;
+            dialog.InputTextBox.SelectionLength = 0;
+            Assert.False(dialog.OutdentButton.IsEnabled);
+
+            dialog.IndentButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+
+            Assert.Equal("沒有縮排\n  我有縮排", dialog.InputTextBox.Text);
+            Assert.Equal(line2Pos + 4, dialog.InputTextBox.SelectionStart);
+            Assert.True(dialog.AlignLeftRadio.IsChecked);
+            Assert.True(dialog.OutdentButton.IsEnabled);
+
+            // Move caret back to unindented first line -> OutdentButton disables
+            dialog.InputTextBox.SelectionStart = 1;
+            dialog.InputTextBox.SelectionLength = 0;
+            Assert.False(dialog.OutdentButton.IsEnabled);
+
+            // Partial multi-line selection ("縮排\n  我有") preserves exact selection bounds on indent & outdent
+            dialog.InputTextBox.SelectionStart = 2;
+            dialog.InputTextBox.SelectionLength = 7; // "縮排\n  我有"
+            Assert.Equal("縮排\n  我有", dialog.InputTextBox.SelectedText);
+            Assert.True(dialog.OutdentButton.IsEnabled);
+
+            dialog.IndentButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            Assert.Equal("  沒有縮排\n    我有縮排", dialog.InputTextBox.Text);
+            Assert.Equal("縮排\n    我有", dialog.InputTextBox.SelectedText);
+
+            dialog.OutdentButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            Assert.Equal("沒有縮排\n  我有縮排", dialog.InputTextBox.Text);
+            Assert.Equal("縮排\n  我有", dialog.InputTextBox.SelectedText);
+
+            // Multi-line selection including blank line indents/outdents blank line too
+            dialog.InputTextBox.Text = "第一行\n\n第三行";
+            dialog.InputTextBox.SelectAll();
+            dialog.IndentButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            Assert.Equal("  第一行\n  \n  第三行", dialog.InputTextBox.Text);
+
+            dialog.OutdentButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            Assert.Equal("第一行\n\n第三行", dialog.InputTextBox.Text);
+            Assert.False(dialog.OutdentButton.IsEnabled);
+
+            dialog.Close();
+        });
+    }
+
+    [Fact]
+    public void CharacterWindow_SetCustomText_PreservesFirstLineLeadingIndent()
+    {
+        RunInSta(() =>
+        {
+            var window = new CharacterWindow("chiikawa");
+            window.SetCustomText("\t第一行縮排\n\t\t第二行縮排  ", TextAlignment.Left);
+
+            Assert.Equal("\t第一行縮排\n\t\t第二行縮排", window.CurrentDialogueText);
+            window.Close();
+        });
+    }
 }

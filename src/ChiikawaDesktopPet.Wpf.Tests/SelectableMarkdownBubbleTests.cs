@@ -291,4 +291,58 @@ public class SelectableMarkdownBubbleTests
             window.Close();
         });
     }
+
+    [Fact]
+    public void IndentedBubble_SelectAllAndPartialSelection_PreservesLeadingIndent()
+    {
+        RunInSta(() =>
+        {
+            var bubble = new SelectableMarkdownBubble();
+            string md = "沒有縮排\n\t我有縮排\n\t\t- [ ] 子待辦";
+            bubble.RenderMarkdown(md, baseFontSize: 13.0, alignment: TextAlignment.Left);
+
+            bubble.SelectAll();
+            Assert.Equal(md, bubble.GetSelectedMarkdownText());
+
+            var runs = CollectRuns(bubble.Document);
+            var indentedRun = runs.First(r => r.Text == "我有縮排");
+            var taskRun = runs.First(r => r.Text.Contains("子待辦"));
+
+            // Selecting from the start of paragraph 1 through paragraph 2 preserves both leading indents
+            bubble.Selection.Select(indentedRun.ContentStart, taskRun.ContentEnd);
+            Assert.Equal("\t我有縮排\n\t\t- [ ] 子待辦", bubble.GetSelectedMarkdownText());
+
+            // Selecting only the middle of an indented line does not prepend leading tabs
+            var midStart = indentedRun.ContentStart.GetPositionAtOffset(2);
+            Assert.NotNull(midStart);
+            bubble.Selection.Select(midStart!, indentedRun.ContentEnd);
+            Assert.Equal("縮排", bubble.GetSelectedMarkdownText());
+        });
+    }
+
+    [Fact]
+    public void IndentedBubble_MeasureAccountsForLeftMargin()
+    {
+        RunInSta(() =>
+        {
+            var plainBubble = new SelectableMarkdownBubble
+            {
+                FontFamily = new System.Windows.Media.FontFamily("Microsoft JhengHei, Segoe UI, sans-serif"),
+                FontSize = 13.0
+            };
+            plainBubble.RenderMarkdown("我有縮排", baseFontSize: 13.0, alignment: TextAlignment.Left);
+            plainBubble.Measure(new System.Windows.Size(340, 450));
+
+            var indentedBubble = new SelectableMarkdownBubble
+            {
+                FontFamily = new System.Windows.Media.FontFamily("Microsoft JhengHei, Segoe UI, sans-serif"),
+                FontSize = 13.0
+            };
+            indentedBubble.RenderMarkdown("\t我有縮排", baseFontSize: 13.0, alignment: TextAlignment.Left);
+            indentedBubble.Measure(new System.Windows.Size(340, 450));
+
+            Assert.True(indentedBubble.DesiredSize.Width >= plainBubble.DesiredSize.Width + 24.0,
+                $"Expected indented bubble width ({indentedBubble.DesiredSize.Width:0.##}) to exceed plain width ({plainBubble.DesiredSize.Width:0.##}) by ~26 DIP.");
+        });
+    }
 }

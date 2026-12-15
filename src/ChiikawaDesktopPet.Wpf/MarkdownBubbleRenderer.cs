@@ -10,6 +10,7 @@ using System.Windows.Documents;
 using System.Windows.Media;
 using Markdig;
 using Markdig.Extensions.TaskLists;
+using Markdig.Parsers;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
 
@@ -43,11 +44,21 @@ public static class MarkdownBubbleRenderer
 
     public static string? GetMarkdownReplacement(DependencyObject obj) => (string?)obj.GetValue(MarkdownReplacementProperty);
     public static void SetMarkdownReplacement(DependencyObject obj, string? value) => obj.SetValue(MarkdownReplacementProperty, value);
-    private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder()
-        .UsePreciseSourceLocation()
-        .UseEmphasisExtras()
-        .UseTaskLists()
-        .Build();
+    public const int MaxIndentLevel = 5;
+    public const double IndentWidthFactor = 2.0;
+
+    private static readonly MarkdownPipeline Pipeline = BuildPipeline();
+
+    private static MarkdownPipeline BuildPipeline()
+    {
+        var builder = new MarkdownPipelineBuilder()
+            .UsePreciseSourceLocation()
+            .UseEmphasisExtras()
+            .UseTaskLists();
+        // 停用 Indented Code Block，讓行首 Tab / 空白固定作為縮排使用（程式碼區塊統一使用 ```）
+        builder.BlockParsers.TryRemove<IndentedCodeBlockParser>();
+        return builder.Build();
+    }
 
     private static readonly Regex ImagePatternRegex = new(@"!\[.*?\]\(.*?\)", RegexOptions.Compiled);
 
@@ -56,8 +67,147 @@ public static class MarkdownBubbleRenderer
         RegexOptions.Compiled);
 
     private static readonly Regex StandaloneCheckboxRegex = new(
-        @"(?m)^([ \t]*)\[([ xX])\](?:\s+|$)",
+        @"(?m)^([ \t\u3000]*)\[([ xX])\](?:\s+|$)",
         RegexOptions.Compiled);
+
+    public static string NormalizeDialogueText(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return string.Empty;
+        }
+
+        return text.TrimStart('\r', '\n').TrimEnd();
+    }
+
+    public static double GetIndentPixels(int indentLevel, double baseFontSize)
+    {
+        int clamped = Math.Clamp(indentLevel, 0, MaxIndentLevel);
+        return clamped * baseFontSize * IndentWidthFactor;
+    }
+
+    internal static int ParseLeadingIndent(string line, out string rawIndent, out string content)
+    {
+        int i = 0;
+        int levels = 0;
+        int pendingSpaces = 0;
+
+        while (i < line.Length)
+        {
+            char c = line[i];
+            if (c == '\t' || c == '\u3000')
+            {
+                levels += 1 + (pendingSpaces / 2);
+                pendingSpaces = 0;
+                i++;
+            }
+            else if (c == ' ')
+            {
+                pendingSpaces++;
+                i++;
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        levels += pendingSpaces / 2;
+
+        if (levels == 0)
+        {
+            rawIndent = string.Empty;
+            content = line;
+            return 0;
+        }
+
+        rawIndent = line[..i];
+        content = line[i..];
+        return levels;
+    }
+
+    private static bool TryMatchFenceOpen(string content, out char fenceChar, out int fenceLength)
+    {
+        fenceChar = '\0';
+        fenceLength = 0;
+        if (content.Length < 3) return false;
+
+        char c = content[0];
+        if (c != '`' && c != '~') return false;
+
+        int count = 0;
+        while (count < content.Length && content[count] == c)
+        {
+            count++;
+        }
+
+        if (count < 3) return false;
+
+        // CommonMark: backtick fence info string cannot contain backticks
+        if (c == '`' && content.IndexOf('`', count) >= 0) return false;
+
+        fenceChar = c;
+        fenceLength = count;
+        return true;
+    }
+
+    private static bool IsFenceClose(string content, char fenceChar, int minLength)
+    {
+        int count = 0;
+        while (count < content.Length && content[count] == fenceChar)
+        {
+            count++;
+        }
+
+        if (count < minLength) return false;
+
+        for (int i = count; i < content.Length; i++)
+        {
+            if (content[i] != ' ' && content[i] != '\t')
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool HasAnyIndentedLineOutsideFences(string text)
+    {
+        string[] lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+        bool inFence = false;
+        char fenceChar = '\0';
+        int fenceLength = 0;
+
+        foreach (string line in lines)
+        {
+            int level = ParseLeadingIndent(line, out _, out string content);
+            if (inFence)
+            {
+                if (IsFenceClose(content, fenceChar, fenceLength))
+                {
+                    inFence = false;
+                }
+                continue;
+            }
+
+            if (TryMatchFenceOpen(content, out char openChar, out int openLen))
+            {
+                if (level > 0) return true;
+                inFence = true;
+                fenceChar = openChar;
+                fenceLength = openLen;
+                continue;
+            }
+
+            if (level > 0 && !string.IsNullOrWhiteSpace(content))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private static readonly Regex GeneralCheckboxRegex = new(
         @"(?<![-*+]\s*)(?<!\d+\.\s*)(?<!\!)(?<!\[)\[([ xX])\](?!\()",
@@ -167,20 +317,69 @@ public static class MarkdownBubbleRenderer
         document.FontSize = baseFontSize;
         document.TextAlignment = alignment;
 
+        if (string.IsNullOrWhiteSpace(markdownText))
+        {
+            var emptyParagraph = CreateParagraph(baseFontSize, alignment, 0);
+            document.Blocks.Add(emptyParagraph);
+            return;
+        }
+
+        int checkboxCounter = 0;
+        if (!HasAnyIndentedLineOutsideFences(markdownText))
+        {
+            var paragraph = CreateParagraph(baseFontSize, alignment, 0);
+            document.Blocks.Add(paragraph);
+            RenderMarkdownIntoInlines(
+                markdownText,
+                paragraph.Inlines,
+                baseFontSize,
+                maxImageWidth,
+                maxImageHeight,
+                onImageLoaded,
+                ref checkboxCounter,
+                onCheckboxToggled);
+            return;
+        }
+
+        RenderIndentedLines(
+            document,
+            markdownText,
+            baseFontSize,
+            alignment,
+            maxImageWidth,
+            maxImageHeight,
+            onImageLoaded,
+            ref checkboxCounter,
+            onCheckboxToggled);
+    }
+
+    private static Paragraph CreateParagraph(double baseFontSize, TextAlignment alignment, int indentLevel, string? rawIndent = null)
+    {
+        double indentPx = GetIndentPixels(indentLevel, baseFontSize);
         var paragraph = new Paragraph
         {
-            Margin = new Thickness(0),
+            Margin = new Thickness(indentPx, 0, 0, 0),
             Padding = new Thickness(0),
             TextAlignment = alignment,
             FontSize = baseFontSize
         };
-        document.Blocks.Add(paragraph);
-
-        if (string.IsNullOrWhiteSpace(markdownText))
+        if (!string.IsNullOrEmpty(rawIndent))
         {
-            return;
+            SetMarkdownPrefix(paragraph, rawIndent);
         }
+        return paragraph;
+    }
 
+    private static void RenderMarkdownIntoInlines(
+        string markdownText,
+        InlineCollection targetInlines,
+        double baseFontSize,
+        double maxImageWidth,
+        double maxImageHeight,
+        Action? onImageLoaded,
+        ref int checkboxCounter,
+        Action<int>? onCheckboxToggled)
+    {
         string normalized = NormalizeMarkdown(markdownText);
         MarkdownDocument doc;
         try
@@ -189,22 +388,96 @@ public static class MarkdownBubbleRenderer
         }
         catch
         {
-            var fallbackRun = new Run(markdownText);
-            paragraph.Inlines.Add(fallbackRun);
+            targetInlines.Add(new Run(markdownText));
             return;
         }
 
-        int checkboxCounter = 0;
         bool isFirstBlock = true;
         foreach (var block in doc)
         {
             if (!isFirstBlock)
             {
-                paragraph.Inlines.Add(new LineBreak());
+                targetInlines.Add(new LineBreak());
             }
 
-            RenderBlock(block, paragraph.Inlines, baseFontSize, maxImageWidth, maxImageHeight, onImageLoaded, ref checkboxCounter, onCheckboxToggled);
+            RenderBlock(block, targetInlines, baseFontSize, maxImageWidth, maxImageHeight, onImageLoaded, ref checkboxCounter, onCheckboxToggled);
             isFirstBlock = false;
+        }
+    }
+
+    private static void RenderIndentedLines(
+        FlowDocument document,
+        string markdownText,
+        double baseFontSize,
+        TextAlignment alignment,
+        double maxImageWidth,
+        double maxImageHeight,
+        Action? onImageLoaded,
+        ref int checkboxCounter,
+        Action<int>? onCheckboxToggled)
+    {
+        string[] lines = markdownText.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+        int i = 0;
+        while (i < lines.Length)
+        {
+            string line = lines[i];
+            int indentLevel = ParseLeadingIndent(line, out string rawIndent, out string content);
+
+            if (string.IsNullOrWhiteSpace(content))
+            {
+                i++;
+                continue;
+            }
+
+            if (TryMatchFenceOpen(content, out char fenceChar, out int fenceLen))
+            {
+                var fenceLines = new List<string> { content };
+                i++;
+                while (i < lines.Length)
+                {
+                    string nextLine = lines[i];
+                    ParseLeadingIndent(nextLine, out _, out string nextContent);
+                    if (IsFenceClose(nextContent, fenceChar, fenceLen))
+                    {
+                        fenceLines.Add(nextContent);
+                        i++;
+                        break;
+                    }
+                    fenceLines.Add(nextLine);
+                    i++;
+                }
+
+                var codeParagraph = CreateParagraph(baseFontSize, alignment, indentLevel, rawIndent);
+                document.Blocks.Add(codeParagraph);
+                RenderMarkdownIntoInlines(
+                    string.Join('\n', fenceLines),
+                    codeParagraph.Inlines,
+                    baseFontSize,
+                    maxImageWidth,
+                    maxImageHeight,
+                    onImageLoaded,
+                    ref checkboxCounter,
+                    onCheckboxToggled);
+                continue;
+            }
+
+            var lineParagraph = CreateParagraph(baseFontSize, alignment, indentLevel, rawIndent);
+            document.Blocks.Add(lineParagraph);
+            RenderMarkdownIntoInlines(
+                content,
+                lineParagraph.Inlines,
+                baseFontSize,
+                maxImageWidth,
+                maxImageHeight,
+                onImageLoaded,
+                ref checkboxCounter,
+                onCheckboxToggled);
+            i++;
+        }
+
+        if (document.Blocks.Count == 0)
+        {
+            document.Blocks.Add(CreateParagraph(baseFontSize, alignment, 0));
         }
     }
 
@@ -264,7 +537,7 @@ public static class MarkdownBubbleRenderer
                 break;
 
             case ListBlock list:
-                int itemIndex = 1;
+                int itemIndex = int.TryParse(list.OrderedStart, out int parsedStart) ? parsedStart : 1;
                 bool isOrdered = list.IsOrdered;
                 bool firstItem = true;
                 foreach (var item in list)

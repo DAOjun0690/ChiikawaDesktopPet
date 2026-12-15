@@ -190,9 +190,28 @@ public class SelectableMarkdownBubble : RichTextBox
             {
                 continue;
             }
+
+            var paraSb = new System.Text.StringBuilder();
+            AppendSelectedInlines(para.Inlines, Selection.Start, Selection.End, paraSb);
+            if (paraSb.Length == 0)
+            {
+                continue;
+            }
+
             if (!firstParagraph) sb.Append('\n');
             firstParagraph = false;
-            AppendSelectedInlines(para.Inlines, Selection.Start, Selection.End, sb);
+
+            string? paraPrefix = MarkdownBubbleRenderer.GetMarkdownPrefix(para);
+            if (!string.IsNullOrEmpty(paraPrefix))
+            {
+                var firstInsertionPos = para.ContentStart.GetInsertionPosition(LogicalDirection.Forward) ?? para.ContentStart;
+                if (Selection.Start.CompareTo(firstInsertionPos) <= 0)
+                {
+                    sb.Append(paraPrefix);
+                }
+            }
+
+            sb.Append(paraSb);
         }
 
         return sb.Length > 0 ? sb.ToString() : Selection.Text;
@@ -423,7 +442,14 @@ public class SelectableMarkdownBubble : RichTextBox
         {
             if (block is Paragraph para)
             {
-                double currentLineWidth = 0.0;
+                if (para.Inlines.Count == 0)
+                {
+                    continue;
+                }
+
+                double horizontalMargin = Math.Max(0.0, para.Margin.Left) + Math.Max(0.0, para.Margin.Right);
+                double availableInlineWidth = Math.Max(1.0, maxWidth - horizontalMargin);
+                double currentLineWidth = horizontalMargin;
                 MeasureInlinesWidth(
                     para.Inlines,
                     para.FontFamily ?? FontFamily,
@@ -431,7 +457,8 @@ public class SelectableMarkdownBubble : RichTextBox
                     para.FontWeight,
                     para.FontStretch,
                     para.FontSize > 0 ? para.FontSize : FontSize,
-                    maxWidth,
+                    availableInlineWidth,
+                    horizontalMargin,
                     dpi,
                     ref currentLineWidth,
                     ref maxLineWidth);
@@ -453,6 +480,7 @@ public class SelectableMarkdownBubble : RichTextBox
         FontStretch fontStretch,
         double fontSize,
         double maxWidth,
+        double lineStartMargin,
         double dpi,
         ref double currentLineWidth,
         ref double maxLineWidth)
@@ -463,7 +491,7 @@ public class SelectableMarkdownBubble : RichTextBox
             {
                 case LineBreak:
                     if (currentLineWidth > maxLineWidth) maxLineWidth = currentLineWidth;
-                    currentLineWidth = 0.0;
+                    currentLineWidth = lineStartMargin;
                     break;
 
                 case Run run when !string.IsNullOrEmpty(run.Text):
@@ -507,6 +535,7 @@ public class SelectableMarkdownBubble : RichTextBox
                         span.FontStretch,
                         span.FontSize > 0 ? span.FontSize : fontSize,
                         maxWidth,
+                        lineStartMargin,
                         dpi,
                         ref currentLineWidth,
                         ref maxLineWidth);

@@ -77,6 +77,8 @@
                     <Button Style="{StaticResource ToolbarButtonStyle}" Content="H 標題" Click="OnHeadingClicked" ToolTip="三級標題 (### 標題)" />
                     <Button Style="{StaticResource ToolbarButtonStyle}" Content="• 清單" Click="OnListClicked" ToolTip="項目清單 (- 項目)" />
                     <Button x:Name="TaskListButton" Style="{StaticResource ToolbarButtonStyle}" Content="☑ 待辦" Click="OnTaskListClicked" ToolTip="待辦清單 (- [ ] 項目)" />
+                    <Button x:Name="IndentButton" Style="{StaticResource ToolbarButtonStyle}" Content="⇥ 增加縮排" Click="OnIndentClicked" ToolTip="增加縮排 (Tab)" />
+                    <Button x:Name="OutdentButton" Style="{StaticResource ToolbarButtonStyle}" Content="⇤ 減少縮排" Click="OnOutdentClicked" ToolTip="減少縮排 (Shift + Tab)" />
                     <Button Style="{StaticResource ToolbarButtonStyle}" Content="” 引用" Click="OnQuoteClicked" ToolTip="引用區塊 (> 引用)" />
                     <Button Style="{StaticResource ToolbarButtonStyle}" Content="` 代碼" Click="OnCodeClicked" ToolTip="行內代碼 (`代碼`)" />
                     <Button Style="{StaticResource ToolbarButtonStyle}" Content="🔗 連結" Click="OnInsertLinkClicked" ToolTip="超連結 [文字](https://...)" />
@@ -97,6 +99,7 @@
                          BorderBrush="#CCCCCC"
                          BorderThickness="1"
                          TextChanged="OnInputTextBoxTextChanged"
+                         SelectionChanged="OnInputTextBoxSelectionChanged"
                          PreviewKeyDown="OnInputTextBoxPreviewKeyDown" />
 
                 <!-- Left Settings (Alignment, Font Size, Image Max Size) -->

@@ -9,6 +9,7 @@ namespace ChiikawaDesktopPet.Wpf;
 
 public partial class TextInputDialog : Window
 {
+    private const string IndentUnit = "  ";
     private readonly string _characterName;
     private readonly string _defaultQuote;
     private bool _isInitialized;
@@ -57,6 +58,7 @@ public partial class TextInputDialog : Window
         UpdatePreview();
 
         InputTextBox.SelectAll();
+        UpdateOutdentButtonState();
         Loaded += (_, _) => InputTextBox.Focus();
     }
 
@@ -135,6 +137,34 @@ public partial class TextInputDialog : Window
     private void OnInputTextBoxTextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
     {
         UpdatePreview();
+        UpdateOutdentButtonState();
+    }
+
+    private void OnInputTextBoxSelectionChanged(object sender, RoutedEventArgs e)
+    {
+        UpdateOutdentButtonState();
+    }
+
+    private void UpdateOutdentButtonState()
+    {
+        if (!_isInitialized || OutdentButton == null || InputTextBox == null) return;
+
+        string text = InputTextBox.Text;
+        GetSelectedLineRange(text, InputTextBox.SelectionStart, InputTextBox.SelectionLength, out int lineRangeStart, out int lineRangeEnd);
+        string block = text[lineRangeStart..lineRangeEnd];
+        string[] lines = block.Split('\n');
+
+        bool canOutdent = false;
+        foreach (string line in lines)
+        {
+            if (CountOneOutdentChars(line) > 0)
+            {
+                canOutdent = true;
+                break;
+            }
+        }
+
+        OutdentButton.IsEnabled = canOutdent;
     }
 
     private void OnAlignmentChanged(object sender, RoutedEventArgs e)
@@ -158,6 +188,20 @@ public partial class TextInputDialog : Window
         {
             e.Handled = true;
             OnOkClicked(sender, e);
+            return;
+        }
+
+        if (e.Key == Key.Tab && (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) == ModifierKeys.None)
+        {
+            e.Handled = true;
+            if ((Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift)
+            {
+                OutdentSelection();
+            }
+            else
+            {
+                IndentSelection();
+            }
         }
     }
 
@@ -167,6 +211,8 @@ public partial class TextInputDialog : Window
     private void OnHeadingClicked(object sender, RoutedEventArgs e) => InsertLinePrefix("### ");
     private void OnListClicked(object sender, RoutedEventArgs e) => InsertLinePrefix("- ");
     private void OnTaskListClicked(object sender, RoutedEventArgs e) => InsertLinePrefix("- [ ] ");
+    private void OnIndentClicked(object sender, RoutedEventArgs e) => IndentSelection();
+    private void OnOutdentClicked(object sender, RoutedEventArgs e) => OutdentSelection();
     private void OnQuoteClicked(object sender, RoutedEventArgs e) => InsertLinePrefix("> ");
     private void OnCodeClicked(object sender, RoutedEventArgs e) => WrapSelection("`", "`", "代碼");
 
@@ -220,6 +266,151 @@ public partial class TextInputDialog : Window
         InputTextBox.Focus();
     }
 
+    private void IndentSelection()
+    {
+        string text = InputTextBox.Text;
+        int selStart = InputTextBox.SelectionStart;
+        int selLen = InputTextBox.SelectionLength;
+
+        GetSelectedLineRange(text, selStart, selLen, out int lineRangeStart, out int lineRangeEnd);
+        string block = text[lineRangeStart..lineRangeEnd];
+        string[] lines = block.Split('\n');
+        for (int i = 0; i < lines.Length; i++)
+        {
+            lines[i] = IndentUnit + lines[i];
+        }
+
+        string replacement = string.Join('\n', lines);
+        if (text.Length - block.Length + replacement.Length > InputTextBox.MaxLength)
+        {
+            InputTextBox.Focus();
+            return;
+        }
+
+        InputTextBox.Select(lineRangeStart, lineRangeEnd - lineRangeStart);
+        InputTextBox.SelectedText = replacement;
+
+        InputTextBox.SelectionStart = selStart + IndentUnit.Length;
+        InputTextBox.SelectionLength = selLen + (lines.Length - 1) * IndentUnit.Length;
+
+        // 預設「置中」時縮排視覺偏移會減半，自動切為「靠左」（使用者仍可手動切回）
+        if (AlignCenterRadio.IsChecked == true)
+        {
+            AlignLeftRadio.IsChecked = true;
+        }
+
+        UpdateOutdentButtonState();
+        InputTextBox.Focus();
+    }
+
+    private void OutdentSelection()
+    {
+        string text = InputTextBox.Text;
+        int selStart = InputTextBox.SelectionStart;
+        int selLen = InputTextBox.SelectionLength;
+
+        GetSelectedLineRange(text, selStart, selLen, out int lineRangeStart, out int lineRangeEnd);
+        string block = text[lineRangeStart..lineRangeEnd];
+        string[] lines = block.Split('\n');
+
+        int totalRemoved = 0;
+        int firstLineRemoved = 0;
+        int lastLineRemoved = 0;
+        int lastLineStart = lineRangeStart;
+        int currentLineStart = lineRangeStart;
+        for (int i = 0; i < lines.Length; i++)
+        {
+            int originalLineLen = lines[i].Length;
+            int removed = CountOneOutdentChars(lines[i]);
+            if (i == 0)
+            {
+                firstLineRemoved = removed;
+            }
+            if (i == lines.Length - 1)
+            {
+                lastLineRemoved = removed;
+                lastLineStart = currentLineStart;
+            }
+            if (removed > 0)
+            {
+                lines[i] = lines[i][removed..];
+                totalRemoved += removed;
+            }
+            currentLineStart += originalLineLen + 1;
+        }
+
+        if (totalRemoved == 0)
+        {
+            UpdateOutdentButtonState();
+            InputTextBox.Focus();
+            return;
+        }
+
+        string replacement = string.Join('\n', lines);
+        InputTextBox.Select(lineRangeStart, lineRangeEnd - lineRangeStart);
+        InputTextBox.SelectedText = replacement;
+
+        int offsetInFirstLine = selStart - lineRangeStart;
+        int removedBeforeStart = Math.Min(firstLineRemoved, offsetInFirstLine);
+        int newStart = selStart - removedBeforeStart;
+
+        if (selLen == 0)
+        {
+            InputTextBox.SelectionStart = newStart;
+            InputTextBox.SelectionLength = 0;
+        }
+        else
+        {
+            int selEnd = selStart + selLen;
+            int offsetOfEndInLastLine = Math.Max(0, selEnd - lastLineStart);
+            int removedAfterEnd = Math.Max(0, lastLineRemoved - offsetOfEndInLastLine);
+            int newEnd = selEnd - (totalRemoved - removedAfterEnd);
+            InputTextBox.SelectionStart = newStart;
+            InputTextBox.SelectionLength = Math.Max(0, newEnd - newStart);
+        }
+
+        UpdateOutdentButtonState();
+        InputTextBox.Focus();
+    }
+
+    private static void GetSelectedLineRange(string text, int selStart, int selLen, out int lineRangeStart, out int lineRangeEnd)
+    {
+        int prevNewline = selStart > 0 ? text.LastIndexOf('\n', selStart - 1) : -1;
+        lineRangeStart = prevNewline < 0 ? 0 : prevNewline + 1;
+
+        int effectiveEnd = selStart + selLen;
+        if (selLen > 0 && effectiveEnd > lineRangeStart && text[effectiveEnd - 1] == '\n')
+        {
+            effectiveEnd--;
+            if (effectiveEnd > lineRangeStart && text[effectiveEnd - 1] == '\r')
+            {
+                effectiveEnd--;
+            }
+        }
+
+        int nextNewline = effectiveEnd < text.Length ? text.IndexOf('\n', effectiveEnd) : -1;
+        lineRangeEnd = nextNewline < 0 ? text.Length : nextNewline;
+    }
+
+    private static int CountOneOutdentChars(string line)
+    {
+        if (string.IsNullOrEmpty(line)) return 0;
+        if (line[0] == '\t' || line[0] == '\u3000') return 1;
+        if (line.Length >= 2 && line[0] == ' ' && line[1] == ' ') return 2;
+        if (line[0] == ' ') return 1;
+        return 0;
+    }
+
+    private static int GetLeadingIndentLength(string line)
+    {
+        int i = 0;
+        while (i < line.Length && (line[i] == ' ' || line[i] == '\t' || line[i] == '\u3000'))
+        {
+            i++;
+        }
+        return i;
+    }
+
     private void InsertLinePrefix(string prefix)
     {
         int selStart = InputTextBox.SelectionStart;
@@ -232,7 +423,8 @@ public partial class TextInputDialog : Window
             var lines = selectedText.Split('\n');
             for (int i = 0; i < lines.Length; i++)
             {
-                lines[i] = prefix + lines[i].TrimStart();
+                int indentLen = GetLeadingIndentLength(lines[i]);
+                lines[i] = lines[i][..indentLen] + prefix + lines[i][indentLen..];
             }
             string replacement = string.Join('\n', lines);
             InputTextBox.SelectedText = replacement;
@@ -241,11 +433,16 @@ public partial class TextInputDialog : Window
         }
         else
         {
-            int lineStart = text.LastIndexOf('\n', Math.Max(0, selStart - 1));
-            int insertPos = lineStart < 0 ? 0 : lineStart + 1;
+            int lineStart = selStart > 0 ? text.LastIndexOf('\n', selStart - 1) : -1;
+            int lineBegin = lineStart < 0 ? 0 : lineStart + 1;
+            int insertPos = lineBegin;
+            while (insertPos < text.Length && (text[insertPos] == ' ' || text[insertPos] == '\t' || text[insertPos] == '\u3000'))
+            {
+                insertPos++;
+            }
 
             InputTextBox.Text = text.Insert(insertPos, prefix);
-            InputTextBox.SelectionStart = selStart + prefix.Length;
+            InputTextBox.SelectionStart = selStart >= insertPos ? selStart + prefix.Length : insertPos + prefix.Length;
             InputTextBox.SelectionLength = 0;
         }
         InputTextBox.Focus();
@@ -274,7 +471,7 @@ public partial class TextInputDialog : Window
 
     private void OnOkClicked(object sender, RoutedEventArgs e)
     {
-        string text = InputTextBox.Text.Trim();
+        string text = MarkdownBubbleRenderer.NormalizeDialogueText(InputTextBox.Text);
         ResultText = text;
         ResultFontSize = FontSizeSlider.Value;
         ResultAlignment = GetSelectedAlignment();

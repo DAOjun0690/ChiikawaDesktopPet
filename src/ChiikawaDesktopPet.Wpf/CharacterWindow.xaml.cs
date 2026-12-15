@@ -900,7 +900,7 @@ public partial class CharacterWindow : Window, IClickThroughWindow
         double imageMaxWidth = 260.0,
         double imageMaxHeight = 200.0)
     {
-        _customText = text.Trim();
+        _customText = MarkdownBubbleRenderer.NormalizeDialogueText(text);
         DialogueAlignment = alignment;
         DialogueFontSize = fontSize;
         DialogueImageMaxWidth = imageMaxWidth > 0 ? imageMaxWidth : 260.0;
