@@ -295,7 +295,7 @@ public static class ActivityReportBuilder
 
         if (peakHour is >= 0 and <= 4)
         {
-            return ("hachiware", "小八貓", "深夜修仙模式！",
+            return ("chiikawa", "吉伊卡哇", "深夜修仙模式！",
                 $"最活躍的時段落在 {peakHour:00}:00 左右，雖然很專注，但記得早點睡覺保護眼睛喔！");
         }
 
@@ -319,7 +319,7 @@ public static class ActivityReportBuilder
         }
 
         string favoriteApp = topApp != null ? $"最常陪伴你的是「{topApp.DisplayName}」，" : "";
-        return ("hachiware", "小八貓", "節奏剛剛好的一天",
+        return ("chiikawa", "吉伊卡哇", "節奏剛剛好的一天",
             $"{favoriteApp}一共敲了 {totalKeys:N0} 下鍵盤、點了 {totalClicks:N0} 次滑鼠，繼續保持好步調！");
     }
 }

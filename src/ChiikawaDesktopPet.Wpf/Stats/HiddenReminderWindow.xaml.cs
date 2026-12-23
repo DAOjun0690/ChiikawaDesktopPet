@@ -35,7 +35,7 @@ public partial class HiddenReminderWindow : Window
 
         DurationText.Text = $"已一鍵隱藏 {HiddenReminderPolicy.FormatHiddenDuration(hiddenDuration)} · 統計暫停中";
 
-        var avatar = TryLoadPetAvatar("hachiware");
+        var avatar = TryLoadPetAvatar("chiikawa");
         if (avatar != null)
         {
             AvatarImage.Source = avatar;

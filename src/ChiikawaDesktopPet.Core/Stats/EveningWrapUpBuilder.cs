@@ -105,7 +105,7 @@ public static class EveningWrapUpBuilder
 
         if (activeSeconds >= 8 * 3600)
         {
-            return ("hachiware", "小八貓", $"今天超拼的！{appHint}累積專注 {ActivityReportBuilder.FormatDuration(activeSeconds)}，今晚一定要好好放鬆喔！{achHint}");
+            return ("chiikawa", "吉伊卡哇", $"今天超拼的！{appHint}累積專注 {ActivityReportBuilder.FormatDuration(activeSeconds)}，今晚一定要好好放鬆喔！{achHint}");
         }
 
         return ("chiikawa", "吉伊卡哇", $"今天辛苦了！{appHint}共敲了 {keys:N0} 下鍵盤。{streakHint}{achHint}");

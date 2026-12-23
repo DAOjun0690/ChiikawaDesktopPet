@@ -95,8 +95,8 @@ public sealed class ActivityPhase2WpfTests : IDisposable
                 "20-20-20 護眼時間",
                 "看看遠方 20 秒放鬆眼睛！",
                 null,
-                "hachiware",
-                "小八貓",
+                "chiikawa",
+                "吉伊卡哇",
                 "sparkle");
             var w1 = PetNoticeWindow.CreateForReminder(reminder, () => { }, () => { }, 0);
             w1.Show();

@@ -131,8 +131,8 @@ public sealed class HealthReminderEngine
                 "20-20-20 護眼時間",
                 "看看 20 英尺（約 6 公尺）外的遠方 20 秒，眨眨眼睛放鬆一下喔！",
                 null,
-                "hachiware",
-                "小八貓",
+                "chiikawa",
+                "吉伊卡哇",
                 "sparkle"));
         }
 
@@ -151,8 +151,8 @@ public sealed class HealthReminderEngine
                     "深夜提醒 · 該準備休息啦",
                     $"現在已經 {input.LocalNow:HH:mm} 了～今天很努力了，早點睡覺明天會更有精神喔！",
                     null,
-                    "hachiware",
-                    "小八貓",
+                    "chiikawa",
+                    "吉伊卡哇",
                     "sleep"));
             }
         }

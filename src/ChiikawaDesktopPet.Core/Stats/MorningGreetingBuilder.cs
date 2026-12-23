@@ -101,7 +101,7 @@ public static class MorningGreetingBuilder
 
         if (activeSeconds >= 8 * 3600)
         {
-            return ("hachiware", "小八貓", $"昨天超努力，累積專注 {ActivityReportBuilder.FormatDuration(activeSeconds)}！今天記得多休息喝水喔！");
+            return ("chiikawa", "吉伊卡哇", $"昨天超努力，累積專注 {ActivityReportBuilder.FormatDuration(activeSeconds)}！今天記得多休息喝水喔！");
         }
 
         if (keyPresses >= 6000)

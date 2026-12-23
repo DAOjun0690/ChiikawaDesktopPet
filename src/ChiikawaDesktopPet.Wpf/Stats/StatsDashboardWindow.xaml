@@ -64,6 +64,81 @@
                 </Trigger>
             </Style.Triggers>
         </Style>
+
+        <Style x:Key="WarmTabControlStyle" TargetType="TabControl">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabControl">
+                        <Grid KeyboardNavigation.TabNavigation="Local">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <Border Grid.Row="0"
+                                    Background="#F5ECE2"
+                                    BorderBrush="#EADCCF"
+                                    BorderThickness="1"
+                                    CornerRadius="12"
+                                    Padding="4"
+                                    Margin="0,0,0,10"
+                                    HorizontalAlignment="Left">
+                                <TabPanel x:Name="HeaderPanel"
+                                          IsItemsHost="True"
+                                          Panel.ZIndex="1"/>
+                            </Border>
+                            <ContentPresenter x:Name="PART_SelectedContentHost"
+                                              Grid.Row="1"
+                                              ContentSource="SelectedContent"
+                                              Margin="0"/>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="TabItem">
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="#7D6854"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="16,7"/>
+            <Setter Property="Margin" Value="0,0,2,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Border x:Name="TabPill"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="9"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter ContentSource="Header"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"
+                                              RecognizesAccessKey="True"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="TabPill" Property="Background" Value="#FFEEDB"/>
+                                <Setter Property="Foreground" Value="#B85226"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="TabPill" Property="Background" Value="#FFFFFF"/>
+                                <Setter TargetName="TabPill" Property="BorderBrush" Value="#E8D6C3"/>
+                                <Setter Property="Foreground" Value="#C85D2B"/>
+                                <Setter Property="FontWeight" Value="Bold"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <Grid Margin="18">
@@ -89,9 +164,9 @@
         </DockPanel>
 
         <!-- Main Tabs -->
-        <TabControl x:Name="MainTabs" Grid.Row="1" Background="Transparent" BorderBrush="#EFE4D6" Padding="0,10,0,0" SelectionChanged="OnTabSelectionChanged">
+        <TabControl x:Name="MainTabs" Grid.Row="1" Style="{StaticResource WarmTabControlStyle}" SelectionChanged="OnTabSelectionChanged">
             <!-- Tab 1: Overview -->
-            <TabItem Header="  總覽  " FontSize="13.5" FontWeight="SemiBold">
+            <TabItem Header="總覽">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="4,10,4,4">
                     <StackPanel>
                         <!-- Pet Commentary Banner -->
@@ -161,7 +236,7 @@
             </TabItem>
 
             <!-- Tab 2: Screen Time -->
-            <TabItem Header="  螢幕時間  " FontSize="13.5" FontWeight="SemiBold">
+            <TabItem Header="螢幕時間">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="4,10,4,4">
                     <StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
@@ -191,7 +266,7 @@
             </TabItem>
 
             <!-- Tab 3: Input Stats -->
-            <TabItem Header="  鍵鼠統計  " FontSize="13.5" FontWeight="SemiBold">
+            <TabItem Header="鍵鼠統計">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="4,10,4,4">
                     <StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
@@ -236,7 +311,7 @@
             </TabItem>
 
             <!-- Tab 4: Reports & PNG Export -->
-            <TabItem Header="  報告與匯出  " FontSize="13.5" FontWeight="SemiBold">
+            <TabItem Header="報告與匯出">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="4,10,4,4">
                     <StackPanel>
                         <DockPanel Margin="0,0,0,14">
@@ -262,7 +337,7 @@
             </TabItem>
 
             <!-- Tab 5: Achievements -->
-            <TabItem Header="  成就  " FontSize="13.5" FontWeight="SemiBold">
+            <TabItem Header="成就">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="4,10,4,4">
                     <StackPanel>
                         <Border Style="{StaticResource CardStyle}" Background="#FFFBF0" Margin="0,0,0,14">
@@ -292,7 +367,7 @@
             </TabItem>
 
             <!-- Tab 6: Settings & Privacy -->
-            <TabItem Header="  設定與隱私  " FontSize="13.5" FontWeight="SemiBold">
+            <TabItem Header="設定與隱私">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="4,10,4,4">
                     <StackPanel>
                         <Border Style="{StaticResource CardStyle}" Margin="0,0,0,14">
@@ -364,7 +439,7 @@
 
                         <Border Style="{StaticResource CardStyle}" Margin="0,0,0,14">
                             <StackPanel>
-                                <TextBlock Text="健康提醒（參照 Echo）" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,10"/>
+                                <TextBlock Text="健康提醒" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,10"/>
                                 <CheckBox x:Name="SuppressRemindersFullscreenCheck" Content="全螢幕遊戲／簡報時自動免打擾（退出後才提醒）" Margin="0,0,0,10" Click="OnSettingsChanged"/>
 
                                 <DockPanel Margin="0,0,0,8">

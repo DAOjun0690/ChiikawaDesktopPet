@@ -22,13 +22,13 @@ public static class HolidayCatalog
         HolidayGreeting? solar = (date.Month, date.Day) switch
         {
             (1, 1) => new("new_year", "元旦", "🎉", "新年快樂！今年也和吉伊卡哇一起創造好多溫暖回憶吧！", "chiikawa", "吉伊卡哇"),
-            (2, 14) => new("valentines", "情人節", "💝", "情人節快樂～記得對身邊的人，還有辛苦的自己說聲謝謝喔！", "hachiware", "小八貓"),
+            (2, 14) => new("valentines", "情人節", "💝", "情人節快樂～記得對身邊的人，還有辛苦的自己說聲謝謝喔！", "chiikawa", "吉伊卡哇"),
             (3, 14) => new("white_day", "白色情人節", "🍬", "白色情人節快樂！今天吃點甜甜的點心補充能量吧！", "chiikawa", "吉伊卡哇"),
             (4, 1) => new("april_fools", "愚人節", "🃏", "呀哈！烏薩奇沒有偷吃你的餅乾喔（大概吧）！", "usagi", "烏薩奇"),
             (10, 31) => new("halloween", "萬聖節", "🎃", "不給糖就搗蛋！小可愛們今天都戴上小披風囉！", "usagi", "烏薩奇"),
-            (12, 24) => new("christmas_eve", "平安夜", "🎄", "平安夜快樂！願今晚溫暖又安心，早點休息喔！", "hachiware", "小八貓"),
+            (12, 24) => new("christmas_eve", "平安夜", "🎄", "平安夜快樂！願今晚溫暖又安心，早點休息喔！", "chiikawa", "吉伊卡哇"),
             (12, 25) => new("christmas", "聖誕節", "🎅", "聖誕快樂！希望你的桌面和心情都閃閃發亮！", "chiikawa", "吉伊卡哇"),
-            (12, 31) => new("new_year_eve", "跨年夜", "✨", "今年辛苦啦！倒數迎向新的一年吧！", "hachiware", "小八貓"),
+            (12, 31) => new("new_year_eve", "跨年夜", "✨", "今年辛苦啦！倒數迎向新的一年吧！", "chiikawa", "吉伊卡哇"),
             _ => null
         };
         if (solar != null) return solar;
@@ -54,9 +54,9 @@ public static class HolidayCatalog
             if (month == 1 && day == 15)
                 return new("lantern_festival", "元宵節", "🏮", "元宵節快樂！來一碗熱騰騰的湯圓，圓圓滿滿！", "chiikawa", "吉伊卡哇");
             if (month == 5 && day == 5)
-                return new("dragon_boat", "端午節", "🐉", "端午安康！吃粽子配一杯冰涼茶飲剛剛好！", "hachiware", "小八貓");
+                return new("dragon_boat", "端午節", "🐉", "端午安康！吃粽子配一杯冰涼茶飲剛剛好！", "chiikawa", "吉伊卡哇");
             if (month == 7 && day == 7)
-                return new("qixi", "七夕", "🌌", "七夕快樂～抬頭看看夜空，願望說不定會實現喔！", "hachiware", "小八貓");
+                return new("qixi", "七夕", "🌌", "七夕快樂～抬頭看看夜空，願望說不定會實現喔！", "chiikawa", "吉伊卡哇");
             if (month == 8 && day == 15)
                 return new("mid_autumn", "中秋節", "🌕", "中秋節快樂！賞月吃月餅，記得休息一下放鬆眼睛喔！", "chiikawa", "吉伊卡哇");
 
