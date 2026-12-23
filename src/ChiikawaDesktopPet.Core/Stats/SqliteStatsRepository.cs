@@ -655,8 +655,8 @@ public sealed class SqliteStatsRepository : IDisposable
         }
 
         if (bundle == null ||
-            (bundle.DailySummaries.Count == 0 &&
-             bundle.UnlockedAchievements.Count == 0 &&
+            ((bundle.DailySummaries == null || bundle.DailySummaries.Count == 0) &&
+             (bundle.UnlockedAchievements == null || bundle.UnlockedAchievements.Count == 0) &&
              (bundle.DailyAppUsages == null || bundle.DailyAppUsages.Count == 0)))
         {
             return new StatsImportResult(false, "備份檔案內沒有可匯入的統計資料。");
@@ -689,6 +689,7 @@ public sealed class SqliteStatsRepository : IDisposable
                 }
 
                 int dailyCount = 0;
+                if (bundle.DailySummaries is { Count: > 0 })
                 using (var cmd = _connection.CreateCommand())
                 {
                     cmd.Transaction = tx;

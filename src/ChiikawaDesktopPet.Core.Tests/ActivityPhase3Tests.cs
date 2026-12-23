@@ -154,4 +154,19 @@ public sealed class ActivityPhase3Tests : IDisposable
         Assert.Equal(new DateOnly(2026, 12, 20), remaining[0].Date);
         Assert.Contains("keys_1k", repo.GetUnlockedAchievementIds());
     }
+
+    [Fact]
+    public void SqliteStatsRepository_ImportFromJson_HandlesNullCollectionsWithoutThrowing()
+    {
+        string dbPath = Path.Combine(_tempDir, "null_collections.db");
+        string nullJson = Path.Combine(_tempDir, "null_bundle.json");
+        File.WriteAllText(nullJson, """{"dailySummaries": null, "unlockedAchievements": null, "dailyAppUsages": null}""");
+
+        using var repo = new SqliteStatsRepository(dbPath);
+        Assert.Equal(StatsRepositoryOpenStatus.Ready, repo.Open());
+
+        var res = repo.ImportFromJson(nullJson, replaceExisting: false);
+        Assert.False(res.Success);
+        Assert.Contains("沒有可匯入", res.ErrorMessage);
+    }
 }
