@@ -169,4 +169,48 @@ public sealed class ActivityPhase3Tests : IDisposable
         Assert.False(res.Success);
         Assert.Contains("沒有可匯入", res.ErrorMessage);
     }
+
+    [Fact]
+    public void ActivityStatsSettings_FilterMode_BlacklistStrictWhitelistAndSerialization()
+    {
+        var settings = new ActivityStatsSettings();
+        Assert.Equal(AppFilterMode.Blacklist, settings.FilterMode);
+        Assert.False(settings.IsWhitelistEmpty);
+        Assert.True(settings.IsProcessAllowed("code.exe"));
+
+        // Blacklist preserves list independently from whitelist
+        Assert.True(settings.AddExcludedProcess("KeePass"));
+        Assert.False(settings.IsProcessAllowed("keepass.exe"));
+        Assert.True(settings.IsProcessAllowed("code.exe"));
+
+        // Switch to Whitelist with empty list -> strictly blocks everything
+        settings.FilterMode = AppFilterMode.Whitelist;
+        Assert.True(settings.IsWhitelistEmpty);
+        Assert.False(settings.IsProcessAllowed("code.exe"));
+        Assert.False(settings.IsProcessAllowed("keepass.exe"));
+        Assert.False(settings.IsProcessAllowed(null));
+        Assert.Contains("keepass.exe", settings.ExcludedProcesses);
+
+        // Add app to whitelist -> only whitelisted apps allowed
+        Assert.True(settings.AddWhitelistProcess("CODE"));
+        Assert.False(settings.IsWhitelistEmpty);
+        Assert.True(settings.IsProcessAllowed("code.exe"));
+        Assert.False(settings.IsProcessAllowed("chrome.exe"));
+
+        // JSON round-trip preserves FilterMode and both lists
+        string json = System.Text.Json.JsonSerializer.Serialize(settings);
+        var loaded = System.Text.Json.JsonSerializer.Deserialize<ActivityStatsSettings>(json);
+        Assert.NotNull(loaded);
+        Assert.Equal(AppFilterMode.Whitelist, loaded!.FilterMode);
+        Assert.Equal(new[] { "keepass.exe" }, loaded.ExcludedProcesses);
+        Assert.Equal(new[] { "code.exe" }, loaded.WhitelistProcesses);
+
+        // Legacy JSON without FilterMode / WhitelistProcesses defaults safely to Blacklist
+        var legacy = System.Text.Json.JsonSerializer.Deserialize<ActivityStatsSettings>("""{"IsEnabled":true,"ExcludedProcesses":["keepass.exe"]}""");
+        Assert.NotNull(legacy);
+        Assert.Equal(AppFilterMode.Blacklist, legacy!.FilterMode);
+        Assert.Empty(legacy.WhitelistProcesses);
+        Assert.False(legacy.IsProcessAllowed("keepass.exe"));
+        Assert.True(legacy.IsProcessAllowed("code.exe"));
+    }
 }

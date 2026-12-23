@@ -244,6 +244,149 @@ public sealed class ActivityStatsWpfTests : IDisposable
     }
 
     [Fact]
+    public void Coordinator_WhitelistAndBlacklist_FilterScreenTimeAndInputWhileKeepingHealthReminders()
+    {
+        RunOnStaThread(() =>
+        {
+            string dbPath = Path.Combine(_tempDir, "whitelist_coord.db");
+            var settings = new ActivityStatsSettings
+            {
+                IsEnabled = true,
+                FilterMode = AppFilterMode.Whitelist,
+                IdleThresholdSeconds = 300
+            };
+            settings.HealthReminders.EnableSedentaryReminder = true;
+            settings.HealthReminders.SedentaryIntervalMinutes = 15; // 900s
+            settings.HealthReminders.EnableEyeCareReminder = false;
+            settings.HealthReminders.EnableLateNightReminder = false;
+            settings.HealthReminders.SetAppQuota("chrome.exe", 1);
+
+            var probe = new FakeSystemActivityProbe { ProcessName = "code.exe", DisplayName = "VS Code" };
+            var fixedNow = new DateTime(2026, 12, 23, 14, 0, 0);
+            var triggeredReminders = new System.Collections.Generic.List<ReminderNotification>();
+
+            using var kb = new GlobalKeyboardHook();
+            using var mouse = new GlobalMouseHook();
+            using var coordinator = new ActivityTrackingCoordinator(
+                settings, kb, mouse, dbPath, probe, () => fixedNow);
+            coordinator.ReminderTriggered += r => triggeredReminders.Add(r);
+
+            Assert.Equal(StatsRepositoryOpenStatus.Ready, coordinator.Initialize());
+            coordinator.Start();
+
+            // 1. Empty whitelist strictly blocks screen time AND keyboard/mouse input
+            coordinator.SampleForegroundTick();
+            coordinator.OnKeyDown(0x41);
+            coordinator.OnKeyUp(0x41);
+            coordinator.OnMouseButtonDown(MouseClickKind.Left);
+            coordinator.OnMouseWheel(1);
+            coordinator.OnMouseMove(100, 100);
+            coordinator.OnMouseMove(200, 100);
+            coordinator.Flush();
+
+            var today = new DateOnly(2026, 12, 23);
+            Assert.Empty(coordinator.Repository.GetDailySummaries(today, today));
+
+            // 2. Add code.exe to whitelist -> code.exe records, chrome.exe is blocked
+            settings.AddWhitelistProcess("code.exe");
+            coordinator.NotifyFilterSettingsChanged();
+
+            probe.ProcessName = "code.exe";
+            coordinator.SampleForegroundTick();
+            coordinator.OnKeyDown(VirtualKeyCatalog.VkLControl);
+            coordinator.OnKeyDown(0x43); // Ctrl+C
+            coordinator.OnKeyUp(0x43);
+            coordinator.OnMouseButtonDown(MouseClickKind.Left);
+            coordinator.OnMouseWheel(2);
+            coordinator.OnMouseMove(100, 100);
+            coordinator.OnMouseMove(150, 100);
+
+            // Switch to non-whitelisted app while Ctrl is still held, release Ctrl there, type & click
+            probe.ProcessName = "chrome.exe";
+            probe.DisplayName = "Chrome";
+            coordinator.SampleForegroundTick();
+            coordinator.OnKeyUp(VirtualKeyCatalog.VkLControl);
+            coordinator.OnKeyDown(0x42);
+            coordinator.OnKeyUp(0x42);
+            coordinator.OnMouseButtonDown(MouseClickKind.Right);
+            coordinator.OnMouseWheel(5);
+            coordinator.OnMouseMove(300, 300);
+
+            // Return to code.exe and press C -> must NOT trigger Ctrl+C because Ctrl was cleared
+            probe.ProcessName = "code.exe";
+            probe.DisplayName = "VS Code";
+            coordinator.OnKeyDown(0x43);
+            coordinator.OnKeyUp(0x43);
+            coordinator.Flush();
+
+            var summaries = coordinator.Repository.GetDailySummaries(today, today);
+            Assert.Single(summaries);
+            Assert.Equal(1, summaries[0].ActiveSeconds);
+            Assert.Equal(3, summaries[0].KeyPresses); // LCtrl + C + C (no B from chrome)
+            Assert.Equal(1, summaries[0].LeftClicks);
+            Assert.Equal(0, summaries[0].RightClicks);
+            Assert.Equal(2, summaries[0].WheelScrolls);
+            Assert.True(summaries[0].MouseDistancePx > 0);
+
+            var shortcuts = coordinator.Repository.GetShortcutCounts(today, today);
+            Assert.Single(shortcuts);
+            Assert.Equal("Ctrl+C", shortcuts[0].Combo);
+            Assert.Equal(1, shortcuts[0].PressCount);
+
+            // 3. Health reminders (sedentary) still fire outside whitelist, while chrome.exe quota does NOT fire
+            probe.ProcessName = "chrome.exe";
+            for (int i = 0; i < 900; i++)
+            {
+                fixedNow = fixedNow.AddSeconds(1);
+                coordinator.SampleForegroundTick();
+            }
+            Assert.Contains(triggeredReminders, r => r.Kind == ReminderKind.Sedentary);
+            Assert.DoesNotContain(triggeredReminders, r => r.Kind == ReminderKind.AppQuota);
+
+            // 4. Blacklist mode also filters keyboard/mouse for excluded process
+            settings.FilterMode = AppFilterMode.Blacklist;
+            settings.AddExcludedProcess("keepass.exe");
+            coordinator.NotifyFilterSettingsChanged();
+
+            probe.ProcessName = "keepass.exe";
+            coordinator.SampleForegroundTick();
+            coordinator.OnKeyDown(0x44);
+            coordinator.OnKeyUp(0x44);
+            coordinator.OnMouseButtonDown(MouseClickKind.Middle);
+            coordinator.Flush();
+
+            summaries = coordinator.Repository.GetDailySummaries(today, today);
+            Assert.Equal(3, summaries[0].KeyPresses);
+            Assert.Equal(0, summaries[0].MiddleClicks);
+        });
+    }
+
+    [Fact]
+    public void StatsDashboardWindow_WhitelistMode_InitializesCleanly()
+    {
+        RunOnStaThread(() =>
+        {
+            string dbPath = Path.Combine(_tempDir, "dashboard_whitelist.db");
+            var settings = new ActivityStatsSettings
+            {
+                IsEnabled = true,
+                FilterMode = AppFilterMode.Whitelist
+            };
+            var probe = new FakeSystemActivityProbe();
+            using var kb = new GlobalKeyboardHook();
+            using var mouse = new GlobalMouseHook();
+            using var coordinator = new ActivityTrackingCoordinator(
+                settings, kb, mouse, dbPath, probe);
+            Assert.Equal(StatsRepositoryOpenStatus.Ready, coordinator.Initialize());
+
+            var window = new StatsDashboardWindow(coordinator, () => { });
+            window.Show();
+            window.RefreshAllViews();
+            window.Close();
+        });
+    }
+
+    [Fact]
     public void HiddenReminderWindow_RendersAndClosesCleanlyOnStaThread()
     {
         RunOnStaThread(() =>

@@ -169,6 +169,31 @@
             <TabItem Header="總覽">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="4,10,4,4">
                     <StackPanel>
+                        <!-- Empty Whitelist Warning Banner -->
+                        <Border x:Name="OverviewEmptyWhitelistBanner"
+                                Visibility="Collapsed"
+                                Background="#FFF3D6"
+                                BorderBrush="#F0C775"
+                                BorderThickness="1"
+                                CornerRadius="10"
+                                Padding="14,10"
+                                Margin="0,0,0,12">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right"
+                                        Content="前往設定"
+                                        Style="{StaticResource WarmButtonStyle}"
+                                        Margin="12,0,0,0"
+                                        VerticalAlignment="Center"
+                                        Click="OnGoToSettingsClick"/>
+                                <TextBlock Text="⚠️ 已啟用「白名單模式」，但白名單目前為空，將暫停記錄所有螢幕時間與鍵鼠活動。請至「設定」加入要統計的應用程式。"
+                                           FontSize="12.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="#8C560C"
+                                           TextWrapping="Wrap"
+                                           VerticalAlignment="Center"/>
+                            </DockPanel>
+                        </Border>
+
                         <!-- Pet Commentary Banner -->
                         <Border Style="{StaticResource CardStyle}" Background="#FFF6EB" Margin="0,0,0,14">
                             <StackPanel>
@@ -285,7 +310,7 @@
 
                         <Border Style="{StaticResource CardStyle}">
                             <StackPanel>
-                                <TextBlock Text="應用程式使用排行（可調整分類或點擊「排除」隱藏特定程式）" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,10"/>
+                                <TextBlock x:Name="ScreenTimeAppsHeaderText" Text="應用程式使用排行（可調整分類或點擊「排除」隱藏特定程式）" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,10"/>
                                 <StackPanel x:Name="ScreenTimeAppsPanel"/>
                             </StackPanel>
                         </Border>
@@ -555,13 +580,54 @@
 
                         <Border Style="{StaticResource CardStyle}" Margin="0,0,0,14">
                             <StackPanel>
-                                <TextBlock Text="應用程式排除名單（列入後不統計該程式螢幕時間）" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,8"/>
+                                <TextBlock Text="應用程式統計過濾（黑名單／白名單，同時過濾螢幕時間與鍵鼠輸入）" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,8"/>
+
+                                <StackPanel Orientation="Vertical" Margin="0,0,0,10">
+                                    <RadioButton x:Name="FilterModeBlacklistRadio"
+                                                 GroupName="AppFilterModeGroup"
+                                                 Content="排除名單模式（黑名單：預設統計全部，略過名單內程式）"
+                                                 Margin="0,0,0,6"
+                                                 Click="OnFilterModeChanged"/>
+                                    <RadioButton x:Name="FilterModeWhitelistRadio"
+                                                 GroupName="AppFilterModeGroup"
+                                                 Content="白名單模式（僅統計名單內程式的螢幕時間與鍵鼠輸入）"
+                                                 Click="OnFilterModeChanged"/>
+                                </StackPanel>
+
+                                <Border x:Name="SettingsEmptyWhitelistBanner"
+                                        Visibility="Collapsed"
+                                        Background="#FFF3D6"
+                                        BorderBrush="#F0C775"
+                                        BorderThickness="1"
+                                        CornerRadius="8"
+                                        Padding="10,7"
+                                        Margin="0,0,0,10">
+                                    <TextBlock Text="⚠️ 目前白名單為空，將暫停記錄所有螢幕時間與鍵鼠統計（健康提醒維持照常運作）。請從下方快速挑選或手動加入至少一個 .exe 程式。"
+                                               FontSize="12"
+                                               Foreground="#8C560C"
+                                               TextWrapping="Wrap"/>
+                                </Border>
+
+                                <TextBlock x:Name="AppFilterListHeaderText"
+                                           Text="排除名單："
+                                           FontSize="12.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource TextSecondary}"
+                                           Margin="0,0,0,6"/>
+
                                 <DockPanel Margin="0,0,0,8">
-                                    <Button DockPanel.Dock="Right" Content="新增" Style="{StaticResource WarmButtonStyle}" Margin="8,0,0,0" Click="OnAddExcludedAppClick"/>
-                                    <TextBox x:Name="ExcludedAppInput" Padding="8,5" VerticalContentAlignment="Center" ToolTip="輸入程式名稱，例如 keepass.exe"/>
+                                    <Button DockPanel.Dock="Right" Content="新增" Style="{StaticResource WarmButtonStyle}" Margin="8,0,0,0" Click="OnAddFilterAppClick"/>
+                                    <TextBox x:Name="AppFilterInput" Padding="8,5" VerticalContentAlignment="Center" ToolTip="輸入程式名稱，例如 Code.exe 或 keepass.exe"/>
                                 </DockPanel>
-                                <ListBox x:Name="ExcludedAppsList" Height="110" BorderBrush="#EFE4D6" Margin="0,0,0,8"/>
-                                <Button Content="移除選取項目" HorizontalAlignment="Left" Style="{StaticResource WarmButtonStyle}" Click="OnRemoveExcludedAppClick"/>
+
+                                <DockPanel Margin="0,0,0,8">
+                                    <Button DockPanel.Dock="Right" Content="重新整理" Style="{StaticResource WarmButtonStyle}" Margin="6,0,0,0" Click="OnRefreshQuickPickAppsClick"/>
+                                    <Button DockPanel.Dock="Right" Content="快速加入" Style="{StaticResource WarmButtonStyle}" Margin="8,0,0,0" Click="OnQuickAddFilterAppClick"/>
+                                    <ComboBox x:Name="QuickPickAppCombo" Padding="6,4" VerticalContentAlignment="Center" ToolTip="從近期統計或目前執行中的應用程式快速選擇"/>
+                                </DockPanel>
+
+                                <ListBox x:Name="AppFilterList" Height="110" BorderBrush="#EFE4D6" Margin="0,0,0,8"/>
+                                <Button Content="移除選取項目" HorizontalAlignment="Left" Style="{StaticResource WarmButtonStyle}" Click="OnRemoveFilterAppClick"/>
                             </StackPanel>
                         </Border>
 

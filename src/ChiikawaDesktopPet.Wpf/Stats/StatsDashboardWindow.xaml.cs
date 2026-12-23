@@ -1,6 +1,7 @@
 // src/ChiikawaDesktopPet.Wpf/Stats/StatsDashboardWindow.xaml.cs
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -123,6 +124,18 @@ public partial class StatsDashboardWindow : Window
             StatusBadgeText.Foreground = new SolidColorBrush(Color.FromRgb(0xA6, 0x6B, 0x16));
             StatusBadgeText.Text = "● 已暫停";
         }
+        else if (_coordinator.Settings.IsWhitelistEmpty)
+        {
+            StatusBadge.Background = new SolidColorBrush(Color.FromRgb(0xFF, 0xF3, 0xD6));
+            StatusBadgeText.Foreground = new SolidColorBrush(Color.FromRgb(0xA6, 0x6B, 0x16));
+            StatusBadgeText.Text = "● 白名單為空（暫停記錄）";
+        }
+        else if (_coordinator.Settings.FilterMode == AppFilterMode.Whitelist)
+        {
+            StatusBadge.Background = new SolidColorBrush(Color.FromRgb(0xE7, 0xF6, 0xEC));
+            StatusBadgeText.Foreground = new SolidColorBrush(Color.FromRgb(0x2B, 0x7A, 0x4B));
+            StatusBadgeText.Text = $"● 記錄中（白名單 {_coordinator.Settings.WhitelistProcesses.Count} 項）";
+        }
         else
         {
             StatusBadge.Background = new SolidColorBrush(Color.FromRgb(0xE7, 0xF6, 0xEC));
@@ -130,8 +143,21 @@ public partial class StatsDashboardWindow : Window
             StatusBadgeText.Text = "● 記錄中";
         }
 
+        OverviewEmptyWhitelistBanner.Visibility =
+            _coordinator.Settings.IsEnabled && _coordinator.Settings.IsWhitelistEmpty
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+
         TogglePauseButton.Content = _coordinator.IsManuallyPaused ? "恢復記錄" : "暫停記錄";
         TogglePauseButton.IsEnabled = _coordinator.Settings.IsEnabled;
+    }
+
+    private void OnGoToSettingsClick(object sender, RoutedEventArgs e)
+    {
+        if (MainTabs.Items.Count > 0)
+        {
+            MainTabs.SelectedIndex = MainTabs.Items.Count - 1;
+        }
     }
 
     private void RefreshOverviewTab()
@@ -176,6 +202,9 @@ public partial class StatsDashboardWindow : Window
         var apps = _coordinator.Repository.GetAppUsage(start, end, limit: 30);
         var categoryBreakdown = AppCategoryCatalog.AggregateByCategory(apps, _coordinator.Settings.AppCategoryOverrides);
         ScreenTimeCategoryDonut.SetData(categoryBreakdown);
+        ScreenTimeAppsHeaderText.Text = _coordinator.Settings.FilterMode == AppFilterMode.Whitelist
+            ? "應用程式使用排行（白名單模式：可調整分類或將程式加入／移出白名單）"
+            : "應用程式使用排行（可調整分類或點擊「排除」隱藏特定程式）";
         RenderAppsList(ScreenTimeAppsPanel, apps, showExcludeButton: true);
     }
 
@@ -379,25 +408,55 @@ public partial class StatsDashboardWindow : Window
             if (showExcludeButton)
             {
                 string proc = app.ProcessName;
-                var excludeBtn = new Button
+                bool isWhitelistMode = _coordinator.Settings.FilterMode == AppFilterMode.Whitelist;
+                bool isInWhitelist = isWhitelistMode && _coordinator.Settings.IsProcessWhitelisted(proc);
+
+                var actionBtn = new Button
                 {
-                    Content = "排除",
+                    Content = isWhitelistMode
+                        ? (isInWhitelist ? "移出白名單" : "加入白名單")
+                        : "排除",
                     FontSize = 11,
                     Padding = new Thickness(8, 2, 8, 2),
                     Margin = new Thickness(6, 0, 0, 0),
                     Style = (Style)FindResource("WarmButtonStyle")
                 };
-                excludeBtn.Click += (_, _) =>
+                actionBtn.Click += (_, _) =>
                 {
-                    if (_coordinator.Settings.AddExcludedProcess(proc))
+                    if (_coordinator.Settings.FilterMode == AppFilterMode.Whitelist)
                     {
+                        if (_coordinator.Settings.IsProcessWhitelisted(proc))
+                        {
+                            if (_coordinator.Settings.RemoveWhitelistProcess(proc))
+                            {
+                                _coordinator.NotifyFilterSettingsChanged();
+                                _saveSettingsCallback();
+                                RefreshAppFilterUi();
+                                UpdateTrackingStatusUi();
+                                RefreshScreenTimeTab();
+                                MessageBox.Show($"已將 {proc} 移出白名單，之後將不再計入螢幕時間與鍵鼠統計。", "已移出白名單", MessageBoxButton.OK, MessageBoxImage.Information);
+                            }
+                        }
+                        else if (_coordinator.Settings.AddWhitelistProcess(proc))
+                        {
+                            _coordinator.NotifyFilterSettingsChanged();
+                            _saveSettingsCallback();
+                            RefreshAppFilterUi();
+                            UpdateTrackingStatusUi();
+                            RefreshScreenTimeTab();
+                            MessageBox.Show($"已將 {proc} 加入白名單，之後將納入螢幕時間與鍵鼠統計。", "已加入白名單", MessageBoxButton.OK, MessageBoxImage.Information);
+                        }
+                    }
+                    else if (_coordinator.Settings.AddExcludedProcess(proc))
+                    {
+                        _coordinator.NotifyFilterSettingsChanged();
                         _saveSettingsCallback();
-                        RefreshExcludedAppsList();
-                        MessageBox.Show($"已將 {proc} 加入排除名單，之後將不再計入螢幕時間。", "已加入排除", MessageBoxButton.OK, MessageBoxImage.Information);
+                        RefreshAppFilterUi();
+                        MessageBox.Show($"已將 {proc} 加入排除名單，之後將不再計入螢幕時間與鍵鼠統計。", "已加入排除", MessageBoxButton.OK, MessageBoxImage.Information);
                     }
                 };
-                DockPanel.SetDock(excludeBtn, Dock.Right);
-                header.Children.Add(excludeBtn);
+                DockPanel.SetDock(actionBtn, Dock.Right);
+                header.Children.Add(actionBtn);
 
                 var currentCat = AppCategoryCatalog.ResolveCategory(proc, _coordinator.Settings.AppCategoryOverrides);
                 var catCombo = new System.Windows.Controls.ComboBox
@@ -608,7 +667,10 @@ public partial class StatsDashboardWindow : Window
         SelectComboByTag(EyeCareMinutesCombo, r.EyeCareIntervalMinutes, defaultIndex: 0);
         SelectComboByTag(LateNightHourCombo, r.LateNightStartHour, defaultIndex: 2);
 
-        RefreshExcludedAppsList();
+        FilterModeBlacklistRadio.IsChecked = s.FilterMode == AppFilterMode.Blacklist;
+        FilterModeWhitelistRadio.IsChecked = s.FilterMode == AppFilterMode.Whitelist;
+
+        RefreshAppFilterUi();
         RefreshAppQuotasList();
     }
 
@@ -636,10 +698,99 @@ public partial class StatsDashboardWindow : Window
             .ToList();
     }
 
-    private void RefreshExcludedAppsList()
+    private void RefreshAppFilterUi()
     {
-        ExcludedAppsList.ItemsSource = null;
-        ExcludedAppsList.ItemsSource = _coordinator.Settings.ExcludedProcesses.ToList();
+        var s = _coordinator.Settings;
+        bool isWhitelist = s.FilterMode == AppFilterMode.Whitelist;
+
+        SettingsEmptyWhitelistBanner.Visibility = s.IsWhitelistEmpty ? Visibility.Visible : Visibility.Collapsed;
+        AppFilterListHeaderText.Text = isWhitelist
+            ? $"白名單（共 {s.WhitelistProcesses.Count} 項，僅統計這些程式的螢幕時間與鍵鼠輸入）："
+            : $"排除名單（共 {s.ExcludedProcesses.Count} 項，列入後不統計螢幕時間與鍵鼠輸入）：";
+
+        AppFilterList.ItemsSource = null;
+        AppFilterList.ItemsSource = isWhitelist
+            ? s.WhitelistProcesses.ToList()
+            : s.ExcludedProcesses.ToList();
+
+        RefreshQuickPickAppsCombo();
+    }
+
+    private void RefreshQuickPickAppsCombo()
+    {
+        var s = _coordinator.Settings;
+        bool isWhitelist = s.FilterMode == AppFilterMode.Whitelist;
+        var activeSet = new HashSet<string>(
+            isWhitelist ? s.WhitelistProcesses : s.ExcludedProcesses,
+            StringComparer.OrdinalIgnoreCase);
+
+        var candidates = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        // 1. Recent apps from SQLite history (last 90 days)
+        DateOnly today = DateOnly.FromDateTime(DateTime.Today);
+        var recentApps = _coordinator.Repository.GetAppUsage(today.AddDays(-90), today, limit: 60);
+        foreach (var app in recentApps)
+        {
+            string proc = ActivityStatsSettings.NormalizeProcessName(app.ProcessName);
+            if (string.IsNullOrEmpty(proc) || activeSet.Contains(proc)) continue;
+            string label = string.IsNullOrWhiteSpace(app.DisplayName) ||
+                           string.Equals(app.DisplayName, proc, StringComparison.OrdinalIgnoreCase)
+                ? proc
+                : $"{app.DisplayName} ({proc})";
+            candidates[proc] = label;
+        }
+
+        // 2. Currently running windowed processes
+        try
+        {
+            foreach (var p in Process.GetProcesses())
+            {
+                try
+                {
+                    if (p.MainWindowHandle == IntPtr.Zero) continue;
+                    string proc = ActivityStatsSettings.NormalizeProcessName(p.ProcessName);
+                    if (string.IsNullOrEmpty(proc) || activeSet.Contains(proc)) continue;
+                    if (!candidates.ContainsKey(proc))
+                    {
+                        candidates[proc] = $"{p.ProcessName} ({proc}) [執行中]";
+                    }
+                }
+                catch
+                {
+                    // Skip processes without access permission
+                }
+                finally
+                {
+                    p.Dispose();
+                }
+            }
+        }
+        catch
+        {
+            // Ignore process enumeration failures
+        }
+
+        QuickPickAppCombo.Items.Clear();
+        if (candidates.Count == 0)
+        {
+            QuickPickAppCombo.Items.Add(new ComboBoxItem
+            {
+                Content = "（目前沒有可快速加入的應用程式）",
+                Tag = string.Empty
+            });
+            QuickPickAppCombo.SelectedIndex = 0;
+            return;
+        }
+
+        foreach (var kv in candidates.OrderBy(k => k.Value, StringComparer.OrdinalIgnoreCase))
+        {
+            QuickPickAppCombo.Items.Add(new ComboBoxItem
+            {
+                Content = kv.Value,
+                Tag = kv.Key
+            });
+        }
+        QuickPickAppCombo.SelectedIndex = 0;
     }
 
     private void OnTogglePauseClick(object sender, RoutedEventArgs e)
@@ -872,26 +1023,82 @@ public partial class StatsDashboardWindow : Window
         }
     }
 
-    private void OnAddExcludedAppClick(object sender, RoutedEventArgs e)
+    private void OnFilterModeChanged(object sender, RoutedEventArgs e)
     {
-        string input = ExcludedAppInput.Text?.Trim() ?? string.Empty;
+        if (_isInitializingControls) return;
+        var nextMode = FilterModeWhitelistRadio.IsChecked == true
+            ? AppFilterMode.Whitelist
+            : AppFilterMode.Blacklist;
+        if (_coordinator.Settings.FilterMode == nextMode) return;
+
+        _coordinator.Settings.FilterMode = nextMode;
+        _coordinator.NotifyFilterSettingsChanged();
+        _saveSettingsCallback();
+        RefreshAppFilterUi();
+        UpdateTrackingStatusUi();
+        RefreshScreenTimeTab();
+    }
+
+    private void OnAddFilterAppClick(object sender, RoutedEventArgs e)
+    {
+        string input = AppFilterInput.Text?.Trim() ?? string.Empty;
         if (string.IsNullOrEmpty(input)) return;
 
-        if (_coordinator.Settings.AddExcludedProcess(input))
+        bool changed = _coordinator.Settings.FilterMode == AppFilterMode.Whitelist
+            ? _coordinator.Settings.AddWhitelistProcess(input)
+            : _coordinator.Settings.AddExcludedProcess(input);
+
+        if (changed)
         {
-            ExcludedAppInput.Clear();
-            RefreshExcludedAppsList();
+            AppFilterInput.Clear();
+            _coordinator.NotifyFilterSettingsChanged();
             _saveSettingsCallback();
+            RefreshAppFilterUi();
+            UpdateTrackingStatusUi();
+            RefreshScreenTimeTab();
         }
     }
 
-    private void OnRemoveExcludedAppClick(object sender, RoutedEventArgs e)
+    private void OnQuickAddFilterAppClick(object sender, RoutedEventArgs e)
     {
-        if (ExcludedAppsList.SelectedItem is string selected &&
-            _coordinator.Settings.RemoveExcludedProcess(selected))
+        if (QuickPickAppCombo.SelectedItem is not ComboBoxItem item) return;
+        string proc = item.Tag?.ToString() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(proc)) return;
+
+        bool changed = _coordinator.Settings.FilterMode == AppFilterMode.Whitelist
+            ? _coordinator.Settings.AddWhitelistProcess(proc)
+            : _coordinator.Settings.AddExcludedProcess(proc);
+
+        if (changed)
         {
-            RefreshExcludedAppsList();
+            _coordinator.NotifyFilterSettingsChanged();
             _saveSettingsCallback();
+            RefreshAppFilterUi();
+            UpdateTrackingStatusUi();
+            RefreshScreenTimeTab();
+        }
+    }
+
+    private void OnRefreshQuickPickAppsClick(object sender, RoutedEventArgs e)
+    {
+        RefreshQuickPickAppsCombo();
+    }
+
+    private void OnRemoveFilterAppClick(object sender, RoutedEventArgs e)
+    {
+        if (AppFilterList.SelectedItem is not string selected) return;
+
+        bool changed = _coordinator.Settings.FilterMode == AppFilterMode.Whitelist
+            ? _coordinator.Settings.RemoveWhitelistProcess(selected)
+            : _coordinator.Settings.RemoveExcludedProcess(selected);
+
+        if (changed)
+        {
+            _coordinator.NotifyFilterSettingsChanged();
+            _saveSettingsCallback();
+            RefreshAppFilterUi();
+            UpdateTrackingStatusUi();
+            RefreshScreenTimeTab();
         }
     }
 

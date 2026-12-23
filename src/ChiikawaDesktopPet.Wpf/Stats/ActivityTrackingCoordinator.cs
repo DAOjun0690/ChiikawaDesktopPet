@@ -15,6 +15,7 @@ public sealed class ActivityTrackingCoordinator : IDisposable
 {
     private const int SampleIntervalSeconds = 1;
     private const int FlushIntervalSeconds = 30;
+    private const long MouseMoveFilterProbeIntervalMs = 200;
 
     private readonly ActivityStatsSettings _settings;
     private readonly GlobalKeyboardHook _keyboardHook;
@@ -41,6 +42,9 @@ public sealed class ActivityTrackingCoordinator : IDisposable
     private bool _isShuttingDown;
     private bool _isDisposed;
     private int _newlyUnlockedTodayCount;
+    private bool _lastInputFilterAllowed = true;
+    private bool _hasInputFilterCache;
+    private long _lastInputFilterProbeTickMs;
 
     public SqliteStatsRepository Repository => _repository;
     public ActivityStatsSettings Settings => _settings;
@@ -296,17 +300,26 @@ public sealed class ActivityTrackingCoordinator : IDisposable
         string? foregroundDisplay = null;
         long foregroundTodaySec = 0;
 
-        if (isCountedActive && _probe.TryGetForegroundApp(out string processName, out string displayName))
+        if (isCountedActive)
         {
-            if (!_settings.IsProcessExcluded(processName))
+            if (_probe.TryGetForegroundApp(out string processName, out string displayName))
             {
-                foregroundProc = ActivityStatsSettings.NormalizeProcessName(processName);
-                foregroundDisplay = displayName;
-                _aggregator.RecordForegroundSeconds(processName, displayName, SampleIntervalSeconds, now);
+                bool allowed = _settings.IsProcessAllowed(processName);
+                UpdateInputFilterCache(allowed);
+                if (allowed)
+                {
+                    foregroundProc = ActivityStatsSettings.NormalizeProcessName(processName);
+                    foregroundDisplay = displayName;
+                    _aggregator.RecordForegroundSeconds(processName, displayName, SampleIntervalSeconds, now);
 
-                _todayAppSeconds.TryGetValue(foregroundProc, out long prevSec);
-                foregroundTodaySec = prevSec + SampleIntervalSeconds;
-                _todayAppSeconds[foregroundProc] = foregroundTodaySec;
+                    _todayAppSeconds.TryGetValue(foregroundProc, out long prevSec);
+                    foregroundTodaySec = prevSec + SampleIntervalSeconds;
+                    _todayAppSeconds[foregroundProc] = foregroundTodaySec;
+                }
+            }
+            else if (_settings.FilterMode == AppFilterMode.Whitelist)
+            {
+                UpdateInputFilterCache(false);
             }
         }
 
@@ -479,36 +492,85 @@ public sealed class ActivityTrackingCoordinator : IDisposable
         }
     }
 
-    private void OnKeyDown(int vkCode)
+    public void NotifyFilterSettingsChanged()
     {
-        if (!IsTrackingActive) return;
+        _hasInputFilterCache = false;
+        _aggregator.ResetTransientInputStates();
+        TrackingStateChanged?.Invoke();
+    }
+
+    private void UpdateInputFilterCache(bool allowed)
+    {
+        bool wasAllowed = _lastInputFilterAllowed;
+        _lastInputFilterAllowed = allowed;
+        _hasInputFilterCache = true;
+        _lastInputFilterProbeTickMs = Environment.TickCount64;
+        if (wasAllowed && !allowed)
+        {
+            _aggregator.ResetTransientInputStates();
+        }
+    }
+
+    private bool IsForegroundAllowedForInput(bool allowCached)
+    {
+        if (_settings.FilterMode == AppFilterMode.Blacklist && _settings.ExcludedProcesses.Count == 0)
+        {
+            UpdateInputFilterCache(true);
+            return true;
+        }
+
+        if (_settings.IsWhitelistEmpty)
+        {
+            UpdateInputFilterCache(false);
+            return false;
+        }
+
+        if (allowCached &&
+            _hasInputFilterCache &&
+            unchecked(Environment.TickCount64 - _lastInputFilterProbeTickMs) < MouseMoveFilterProbeIntervalMs)
+        {
+            return _lastInputFilterAllowed;
+        }
+
+        bool hasForeground = _probe.TryGetForegroundApp(out string proc, out _);
+        bool allowed = hasForeground
+            ? _settings.IsProcessAllowed(proc)
+            : _settings.FilterMode == AppFilterMode.Blacklist;
+
+        UpdateInputFilterCache(allowed);
+        return allowed;
+    }
+
+    internal void OnKeyDown(int vkCode)
+    {
+        if (!IsTrackingActive || !IsForegroundAllowedForInput(allowCached: false)) return;
         _aggregator.RecordKeyDown(vkCode, _nowProvider());
     }
 
-    private void OnKeyUp(int vkCode)
+    internal void OnKeyUp(int vkCode)
     {
         if (!IsTrackingActive) return;
         _aggregator.RecordKeyUp(vkCode);
     }
 
-    private void OnMouseMove(int physicalX, int physicalY)
+    internal void OnMouseMove(int physicalX, int physicalY)
     {
-        if (!IsTrackingActive) return;
+        if (!IsTrackingActive || !IsForegroundAllowedForInput(allowCached: true)) return;
         double mpp = _settings.MouseMetersPerPixelOverride is > 0
             ? _settings.MouseMetersPerPixelOverride.Value
             : ActivityStatsSettings.DefaultMetersPerPixel;
         _aggregator.RecordMouseMove(physicalX, physicalY, mpp, _nowProvider());
     }
 
-    private void OnMouseButtonDown(MouseClickKind kind)
+    internal void OnMouseButtonDown(MouseClickKind kind)
     {
-        if (!IsTrackingActive) return;
+        if (!IsTrackingActive || !IsForegroundAllowedForInput(allowCached: false)) return;
         _aggregator.RecordMouseClick(kind, _nowProvider());
     }
 
-    private void OnMouseWheel(int steps)
+    internal void OnMouseWheel(int steps)
     {
-        if (!IsTrackingActive) return;
+        if (!IsTrackingActive || !IsForegroundAllowedForInput(allowCached: false)) return;
         _aggregator.RecordMouseWheel(steps, _nowProvider());
     }
 

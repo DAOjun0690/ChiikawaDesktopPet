@@ -2,8 +2,16 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json.Serialization;
 
 namespace ChiikawaDesktopPet.Core;
+
+[JsonConverter(typeof(JsonStringEnumConverter<AppFilterMode>))]
+public enum AppFilterMode
+{
+    Blacklist = 0,
+    Whitelist = 1
+}
 
 public sealed class ActivityStatsSettings
 {
@@ -22,9 +30,12 @@ public sealed class ActivityStatsSettings
     private int _hiddenReminderDayStartHour = DefaultHiddenReminderDayStartHour;
     private int _hiddenReminderDayEndHour = DefaultHiddenReminderDayEndHour;
     private List<string> _excludedProcesses = new();
+    private List<string> _whitelistProcesses = new();
     private Dictionary<string, string> _appCategoryOverrides = new(StringComparer.OrdinalIgnoreCase);
 
     public bool IsEnabled { get; set; } = true;
+
+    public AppFilterMode FilterMode { get; set; } = AppFilterMode.Blacklist;
 
     public int IdleThresholdSeconds
     {
@@ -69,6 +80,15 @@ public sealed class ActivityStatsSettings
         get => _excludedProcesses;
         set => _excludedProcesses = NormalizeProcessList(value);
     }
+
+    public List<string> WhitelistProcesses
+    {
+        get => _whitelistProcesses;
+        set => _whitelistProcesses = NormalizeProcessList(value);
+    }
+
+    [JsonIgnore]
+    public bool IsWhitelistEmpty => FilterMode == AppFilterMode.Whitelist && _whitelistProcesses.Count == 0;
 
     public Dictionary<string, string> AppCategoryOverrides
     {
@@ -130,6 +150,51 @@ public sealed class ActivityStatsSettings
     {
         string normalized = NormalizeProcessName(processName);
         return _excludedProcesses.RemoveAll(p => string.Equals(p, normalized, StringComparison.OrdinalIgnoreCase)) > 0;
+    }
+
+    public bool IsProcessWhitelisted(string? processName)
+    {
+        if (string.IsNullOrWhiteSpace(processName)) return false;
+        string normalized = NormalizeProcessName(processName);
+        for (int i = 0; i < _whitelistProcesses.Count; i++)
+        {
+            if (string.Equals(_whitelistProcesses[i], normalized, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public bool AddWhitelistProcess(string processName)
+    {
+        string normalized = NormalizeProcessName(processName);
+        if (string.IsNullOrEmpty(normalized)) return false;
+        if (IsProcessWhitelisted(normalized)) return false;
+        _whitelistProcesses.Add(normalized);
+        _whitelistProcesses.Sort(StringComparer.OrdinalIgnoreCase);
+        return true;
+    }
+
+    public bool RemoveWhitelistProcess(string processName)
+    {
+        string normalized = NormalizeProcessName(processName);
+        return _whitelistProcesses.RemoveAll(p => string.Equals(p, normalized, StringComparison.OrdinalIgnoreCase)) > 0;
+    }
+
+    /// <summary>
+    /// Evaluates whether the specified foreground process should be recorded under the active filter mode.
+    /// In Whitelist mode, an empty whitelist strictly blocks all processes.
+    /// </summary>
+    public bool IsProcessAllowed(string? processName)
+    {
+        if (FilterMode == AppFilterMode.Whitelist)
+        {
+            if (_whitelistProcesses.Count == 0) return false;
+            return IsProcessWhitelisted(processName);
+        }
+
+        return !IsProcessExcluded(processName);
     }
 
     public static string NormalizeProcessName(string? processName)
