@@ -250,12 +250,126 @@ public sealed class ActivityPhase2WpfTests : IDisposable
                 coordinator,
                 () => { },
                 previewMorningGreeting: () => { },
-                previewEveningWrapUp: () => { });
+                previewEveningWrapUp: () => { },
+                previewPetReaction: () => { });
             window.SelectTab(4); // Achievements tab
             window.RefreshAllViews();
             window.SelectTab(3); // Reports tab
             window.RefreshAllViews();
             window.Close();
+        });
+    }
+
+    [Fact]
+    public void PetAvatarLoader_LoadsFrozenIconFromPackedZipArchive()
+    {
+        RunOnStaThread(() =>
+        {
+            string baseDir = Path.Combine(_tempDir, "avatar_zip_test");
+            string assetsDir = Path.Combine(baseDir, "assets");
+            Directory.CreateDirectory(assetsDir);
+
+            // Minimal valid 1x1 transparent PNG
+            byte[] png1x1 = Convert.FromBase64String(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
+
+            string zipPath = Path.Combine(assetsDir, "chiikawa.zip");
+            using (var fs = new FileStream(zipPath, FileMode.Create, FileAccess.Write))
+            using (var archive = new System.IO.Compression.ZipArchive(fs, System.IO.Compression.ZipArchiveMode.Create))
+            {
+                var entry = archive.CreateEntry("icons/icon.png");
+                using var es = entry.Open();
+                es.Write(png1x1, 0, png1x1.Length);
+            }
+
+            PetAvatarLoader.ClearThreadCache();
+            var bmp = PetAvatarLoader.TryLoad("chiikawa", decodePixelWidth: 64, baseDir: baseDir);
+            Assert.NotNull(bmp);
+            Assert.True(bmp!.IsFrozen);
+            Assert.Equal(64, bmp.PixelWidth);
+
+            // Path traversal attempt should not load
+            var invalid = PetAvatarLoader.TryLoad("../chiikawa", decodePixelWidth: 64, baseDir: baseDir);
+            Assert.Null(invalid);
+        });
+    }
+
+    [Fact]
+    public void ReportShareCardControl_YearlyDeepReport_ExportsCrispPng()
+    {
+        RunOnStaThread(() =>
+        {
+            string dbPath = Path.Combine(_tempDir, "yearly_card.db");
+            using var repo = new SqliteStatsRepository(dbPath);
+            Assert.Equal(StatsRepositoryOpenStatus.Ready, repo.Open());
+
+            var agg = new ActivityStatsAggregator();
+            agg.RecordForegroundSeconds("code.exe", "VS Code", 7200, new DateTime(2026, 8, 12, 14, 0, 0));
+            for (int i = 0; i < 40; i++)
+            {
+                agg.RecordKeyDown(0x41, new DateTime(2026, 8, 12, 14, 0, 0));
+            }
+            Assert.True(repo.FlushDelta(agg.DrainDelta()));
+            Assert.True(repo.TryUnlockAchievement("keys_1k", new DateTime(2026, 8, 12, 15, 0, 0, DateTimeKind.Utc)));
+
+            var report = ActivityReportBuilder.Build(repo, ReportPeriodKind.Yearly, new DateOnly(2026, 12, 23));
+            string pngPath = Path.Combine(_tempDir, "yearly_share.png");
+            ReportShareCardControl.ExportReportToPng(report, pngPath);
+
+            Assert.True(File.Exists(pngPath));
+            Assert.True(new FileInfo(pngPath).Length > 5_000);
+        });
+    }
+
+    [Fact]
+    public void ActivityTrackingCoordinator_DailyMilestoneReached_FiresOnceAndSeedsOnRestart()
+    {
+        RunOnStaThread(() =>
+        {
+            string dbPath = Path.Combine(_tempDir, "daily_milestone.db");
+            var settings = new ActivityStatsSettings();
+            var now = new DateTime(2026, 12, 23, 14, 0, 0);
+
+            using (var kb = new GlobalKeyboardHook())
+            using (var mouse = new GlobalMouseHook())
+            using (var coordinator = new ActivityTrackingCoordinator(
+                settings, kb, mouse, dbPath, new FakeSystemActivityProbe(), () => now))
+            {
+                Assert.Equal(StatsRepositoryOpenStatus.Ready, coordinator.Initialize());
+
+                var reached = new List<DailyMilestoneNotification>();
+                coordinator.DailyMilestoneReached += m => reached.Add(m);
+
+                // Seed 1,000 keys directly into DB and evaluate
+                var agg = new ActivityStatsAggregator();
+                for (int i = 0; i < 1_000; i++)
+                {
+                    agg.RecordKeyDown(0x41, now);
+                }
+                Assert.True(coordinator.Repository.FlushDelta(agg.DrainDelta()));
+
+                coordinator.EvaluateDailyMilestones();
+                Assert.Single(reached);
+                Assert.Equal("daily_keys_1k", reached[0].Id);
+
+                // Second evaluation does not repeat
+                coordinator.EvaluateDailyMilestones();
+                Assert.Single(reached);
+            }
+
+            // Restarting coordinator on the same DB seeds already-reached milestones -> no replay
+            using (var kb2 = new GlobalKeyboardHook())
+            using (var mouse2 = new GlobalMouseHook())
+            using (var coordinator2 = new ActivityTrackingCoordinator(
+                settings, kb2, mouse2, dbPath, new FakeSystemActivityProbe(), () => now.AddMinutes(5)))
+            {
+                Assert.Equal(StatsRepositoryOpenStatus.Ready, coordinator2.Initialize());
+                var reachedAfterRestart = new List<DailyMilestoneNotification>();
+                coordinator2.DailyMilestoneReached += m => reachedAfterRestart.Add(m);
+
+                coordinator2.EvaluateDailyMilestones();
+                Assert.Empty(reachedAfterRestart);
+            }
         });
     }
 

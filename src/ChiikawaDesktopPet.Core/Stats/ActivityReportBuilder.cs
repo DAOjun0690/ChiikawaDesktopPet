@@ -49,7 +49,14 @@ public sealed record ActivityReport(
     int LongestStreakDays = 0,
     DateOnly? MostActiveDate = null,
     long MostActiveDateSeconds = 0,
-    IReadOnlyList<MonthlyActivityRecord>? MonthlyBreakdown = null);
+    IReadOnlyList<MonthlyActivityRecord>? MonthlyBreakdown = null,
+    long AverageDailyActiveSeconds = 0,
+    double ActiveDaysRatioPercent = 0,
+    int? BusiestMonth = null,
+    long BusiestMonthSeconds = 0,
+    IReadOnlyList<AchievementDefinition>? YearUnlockedAchievements = null,
+    string? YearlyPersonaBadge = null,
+    string? YearlyPersonaTitle = null);
 
 public static class ActivityReportBuilder
 {
@@ -139,6 +146,14 @@ public static class ActivityReportBuilder
             .FirstOrDefault();
 
         IReadOnlyList<MonthlyActivityRecord>? monthlyBreakdown = null;
+        long averageDailyActiveSeconds = activeDays > 0 ? totalActive / activeDays : 0;
+        double activeDaysRatioPercent = 0;
+        int? busiestMonth = null;
+        long busiestMonthSeconds = 0;
+        IReadOnlyList<AchievementDefinition>? yearUnlockedAchievements = null;
+        string? yearlyPersonaBadge = null;
+        string? yearlyPersonaTitle = null;
+
         if (kind == ReportPeriodKind.Yearly)
         {
             var grouped = activeDailies
@@ -162,6 +177,36 @@ public static class ActivityReportBuilder
                 }
             }
             monthlyBreakdown = months;
+
+            int daysInYear = DateTime.IsLeapYear(anchorDate.Year) ? 366 : 365;
+            activeDaysRatioPercent = Math.Round(activeDays * 100.0 / daysInYear, 1);
+
+            var peakMonth = months
+                .Where(m => m.ActiveSeconds > 0 || m.KeyPresses > 0 || m.TotalClicks > 0)
+                .OrderByDescending(m => m.ActiveSeconds)
+                .ThenByDescending(m => m.KeyPresses + m.TotalClicks)
+                .FirstOrDefault();
+            if (peakMonth != null)
+            {
+                busiestMonth = peakMonth.Month;
+                busiestMonthSeconds = peakMonth.ActiveSeconds;
+            }
+
+            var unlockedInYearIds = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var rec in repository.GetUnlockedAchievements())
+            {
+                if (DateTimeOffset.TryParse(rec.UnlockedAtUtc, out var dto) &&
+                    dto.ToLocalTime().Year == anchorDate.Year)
+                {
+                    unlockedInYearIds.Add(rec.AchievementId);
+                }
+            }
+            yearUnlockedAchievements = AchievementCatalog.All
+                .Where(a => unlockedInYearIds.Contains(a.Id))
+                .ToList();
+
+            (yearlyPersonaBadge, yearlyPersonaTitle) = DetermineYearlyPersona(
+                totalActive, totalKeys, mouseMeters, peakHour, activeDays, longestStreak);
         }
 
         var (speakerId, speakerName, headline, commentary) = BuildPetCommentary(
@@ -196,7 +241,14 @@ public static class ActivityReportBuilder
             longestStreak,
             mostActiveDay?.Date,
             mostActiveDay?.ActiveSeconds ?? 0,
-            monthlyBreakdown);
+            monthlyBreakdown,
+            averageDailyActiveSeconds,
+            activeDaysRatioPercent,
+            busiestMonth,
+            busiestMonthSeconds,
+            yearUnlockedAchievements,
+            yearlyPersonaBadge,
+            yearlyPersonaTitle);
     }
 
     public static int ComputeLongestStreak(IReadOnlyList<DateOnly> sortedActiveDates)
@@ -258,6 +310,37 @@ public static class ActivityReportBuilder
         if (meters < 1.0) return $"{meters:0.0} 公尺";
         if (meters < 1000.0) return $"{meters:0.0} 公尺";
         return $"{meters / 1000.0:0.00} 公里";
+    }
+
+    public static (string Badge, string Title) DetermineYearlyPersona(
+        long totalActiveSeconds,
+        long totalKeys,
+        double mouseMeters,
+        int? peakHour,
+        int activeDays,
+        int longestStreak)
+    {
+        if (totalActiveSeconds == 0 && totalKeys == 0 && mouseMeters <= 0)
+        {
+            return ("☕", "靜謐充電派");
+        }
+        if (peakHour is >= 0 and <= 4)
+        {
+            return ("🦉", "深夜靈感星人");
+        }
+        if (totalKeys >= 250_000)
+        {
+            return ("🔥", "鍵盤火力全開王");
+        }
+        if (mouseMeters >= 5_000)
+        {
+            return ("🏃", "滑鼠馬拉松健將");
+        }
+        if (longestStreak >= 21 || activeDays >= 200)
+        {
+            return ("🌟", "全年穩定耕耘王");
+        }
+        return ("🐾", "溫柔節奏實踐家");
     }
 
     private static (string SpeakerId, string SpeakerName, string Headline, string Commentary) BuildPetCommentary(

@@ -292,4 +292,83 @@ public sealed class ActivityPhase2Tests : IDisposable
         Assert.True(s.RemoveAppQuota("chrome"));
         Assert.Null(s.FindAppQuota("chrome.exe"));
     }
+
+    [Fact]
+    public void ActivityReportBuilder_YearlyReport_ComputesDeepMetricsPersonaAndAchievements()
+    {
+        string dbPath = Path.Combine(_tempDir, "yearly_deep.db");
+        using var repo = new SqliteStatsRepository(dbPath);
+        Assert.Equal(StatsRepositoryOpenStatus.Ready, repo.Open());
+
+        var agg = new ActivityStatsAggregator();
+        // Feb: 1 day, 1800s
+        agg.RecordForegroundSeconds("code.exe", "VS Code", 1800, new DateTime(2026, 2, 10, 14, 0, 0));
+        // Aug: 2 days, 7200s total (busiest month)
+        agg.RecordForegroundSeconds("code.exe", "VS Code", 3600, new DateTime(2026, 8, 5, 10, 0, 0));
+        agg.RecordForegroundSeconds("code.exe", "VS Code", 3600, new DateTime(2026, 8, 6, 10, 0, 0));
+        for (int i = 0; i < 50; i++)
+        {
+            agg.RecordKeyDown(0x41, new DateTime(2026, 8, 6, 10, 0, 0));
+        }
+        Assert.True(repo.FlushDelta(agg.DrainDelta()));
+
+        // One achievement unlocked in 2026, one in 2025 (must be excluded from 2026 report)
+        Assert.True(repo.TryUnlockAchievement("keys_1k", new DateTime(2026, 8, 6, 12, 0, 0, DateTimeKind.Utc)));
+        Assert.True(repo.TryUnlockAchievement("streak_3d", new DateTime(2025, 6, 1, 12, 0, 0, DateTimeKind.Utc)));
+
+        var report = ActivityReportBuilder.Build(repo, ReportPeriodKind.Yearly, new DateOnly(2026, 12, 23));
+        Assert.Equal(3, report.ActiveDays);
+        Assert.Equal(3000, report.AverageDailyActiveSeconds); // 9000 / 3
+        Assert.Equal(Math.Round(3 * 100.0 / 365, 1), report.ActiveDaysRatioPercent);
+        Assert.Equal(8, report.BusiestMonth);
+        Assert.Equal(7200, report.BusiestMonthSeconds);
+        Assert.NotNull(report.YearUnlockedAchievements);
+        Assert.Single(report.YearUnlockedAchievements!);
+        Assert.Equal("keys_1k", report.YearUnlockedAchievements![0].Id);
+        Assert.False(string.IsNullOrWhiteSpace(report.YearlyPersonaBadge));
+        Assert.Equal("溫柔節奏實踐家", report.YearlyPersonaTitle);
+    }
+
+    [Fact]
+    public void PetReactionAnimationResolver_ResolvesExactSemanticAndFallback()
+    {
+        // Exact match (case-insensitive)
+        Assert.Equal("Dance", PetReactionAnimationResolver.ResolveAnimation("dance", new[] { "Walk", "Dance" }));
+
+        // Semantic match: chiikawa only has "tapdance" -> matches "cheer" / "yay" / "party"
+        Assert.Equal("tapdance", PetReactionAnimationResolver.ResolveAnimation("cheer", new[] { "tapdance" }));
+        Assert.Equal("nap", PetReactionAnimationResolver.ResolveAnimation("sleep", new[] { "stare", "nap" }));
+
+        // Generic fallback when preferred group has no match
+        Assert.Equal("tapdance", PetReactionAnimationResolver.ResolveAnimation("sleep", new[] { "tapdance" }));
+
+        // Empty list returns null
+        Assert.Null(PetReactionAnimationResolver.ResolveAnimation("cheer", Array.Empty<string>()));
+    }
+
+    [Fact]
+    public void DailyMilestoneTracker_SeedsTriggersOncePerDayAndResetsOnNewDay()
+    {
+        var day1 = new DateOnly(2026, 12, 23);
+        var tracker = new DailyMilestoneTracker(day1);
+
+        // Seed 1,200 keys -> daily_keys_1k already crossed, must NOT trigger again
+        tracker.Seed(day1, todayKeyPresses: 1_200, todayActiveSeconds: 1_000);
+        Assert.Empty(tracker.Evaluate(day1, todayKeyPresses: 1_500, todayActiveSeconds: 3_600));
+
+        // Cross 5k keys and 2h active -> both trigger once
+        var reached = tracker.Evaluate(day1, todayKeyPresses: 5_100, todayActiveSeconds: 7_300);
+        Assert.Equal(2, reached.Count);
+        Assert.Contains(reached, m => m.Id == "daily_keys_5k");
+        Assert.Contains(reached, m => m.Id == "daily_active_2h");
+
+        // Second evaluation at same totals -> empty
+        Assert.Empty(tracker.Evaluate(day1, todayKeyPresses: 5_200, todayActiveSeconds: 7_400));
+
+        // Next day resets -> daily_keys_1k triggers again
+        var day2 = day1.AddDays(1);
+        var nextDay = tracker.Evaluate(day2, todayKeyPresses: 1_050, todayActiveSeconds: 600);
+        Assert.Single(nextDay);
+        Assert.Equal("daily_keys_1k", nextDay[0].Id);
+    }
 }

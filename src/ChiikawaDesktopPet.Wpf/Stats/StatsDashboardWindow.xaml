@@ -324,7 +324,7 @@
                                     <ComboBoxItem Content="年報"/>
                                 </ComboBox>
                                 <Button Content="◀ 上一期" Style="{StaticResource WarmButtonStyle}" Margin="0,0,6,0" Click="OnPrevPeriodClick"/>
-                                <Button Content="今天" Style="{StaticResource WarmButtonStyle}" Margin="0,0,6,0" Click="OnTodayPeriodClick"/>
+                                <Button x:Name="TodayPeriodButton" Content="今天" Style="{StaticResource WarmButtonStyle}" Margin="0,0,6,0" Click="OnTodayPeriodClick"/>
                                 <Button Content="下一期 ▶" Style="{StaticResource WarmButtonStyle}" Click="OnNextPeriodClick"/>
                             </StackPanel>
                         </DockPanel>
@@ -392,7 +392,8 @@
                                 <CheckBox x:Name="EnablePetReactionsCheck" Content="提醒與成就達成時，讓場上桌寵同步跳出短暫氣泡與動畫（不覆蓋自訂對話）" Margin="0,0,0,10" Click="OnSettingsChanged"/>
                                 <StackPanel Orientation="Horizontal">
                                     <Button Content="立即預覽早安小卡" HorizontalAlignment="Left" Style="{StaticResource WarmButtonStyle}" Margin="0,0,8,0" Click="OnPreviewMorningGreetingClick"/>
-                                    <Button Content="立即預覽收工小卡" HorizontalAlignment="Left" Style="{StaticResource WarmButtonStyle}" Click="OnPreviewEveningWrapUpClick"/>
+                                    <Button Content="立即預覽收工小卡" HorizontalAlignment="Left" Style="{StaticResource WarmButtonStyle}" Margin="0,0,8,0" Click="OnPreviewEveningWrapUpClick"/>
+                                    <Button Content="立即測試桌寵互動" HorizontalAlignment="Left" Style="{StaticResource WarmButtonStyle}" Click="OnPreviewPetReactionClick"/>
                                 </StackPanel>
                             </StackPanel>
                         </Border>

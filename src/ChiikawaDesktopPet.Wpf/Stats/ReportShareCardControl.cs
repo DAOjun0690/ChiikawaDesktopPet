@@ -59,7 +59,7 @@ public sealed class ReportShareCardControl : Border
             ClipToBounds = true
         };
 
-        var avatarImg = TryLoadPetAvatar(report.PetSpeakerId);
+        var avatarImg = PetAvatarLoader.TryLoad(report.PetSpeakerId, decodePixelWidth: 128);
         if (avatarImg != null)
         {
             avatarBorder.Child = new System.Windows.Controls.Image
@@ -82,13 +82,36 @@ public sealed class ReportShareCardControl : Border
         headerGrid.Children.Add(avatarBorder);
 
         var headerText = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        headerText.Children.Add(new TextBlock
+        var titleRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        titleRow.Children.Add(new TextBlock
         {
             Text = report.PeriodTitle,
             FontSize = 22,
             FontWeight = FontWeights.Bold,
-            Foreground = new SolidColorBrush(Color.FromRgb(0x4A, 0x35, 0x25))
+            Foreground = new SolidColorBrush(Color.FromRgb(0x4A, 0x35, 0x25)),
+            VerticalAlignment = VerticalAlignment.Center
         });
+        if (report.PeriodKind == ReportPeriodKind.Yearly && !string.IsNullOrWhiteSpace(report.YearlyPersonaTitle))
+        {
+            titleRow.Children.Add(new Border
+            {
+                Background = new SolidColorBrush(Color.FromRgb(0xFF, 0xEE, 0xD6)),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0xF0, 0xB8, 0x7A)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(9, 2, 9, 2),
+                Margin = new Thickness(10, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = new TextBlock
+                {
+                    Text = $"{report.YearlyPersonaBadge} {report.YearlyPersonaTitle}",
+                    FontSize = 11.5,
+                    FontWeight = FontWeights.SemiBold,
+                    Foreground = new SolidColorBrush(Color.FromRgb(0xB8, 0x52, 0x26))
+                }
+            });
+        }
+        headerText.Children.Add(titleRow);
         headerText.Children.Add(new TextBlock
         {
             Text = $"{report.PetSpeakerName}：「{report.PetHeadline}」",
@@ -364,16 +387,20 @@ public sealed class ReportShareCardControl : Border
 
     private static UIElement BuildYearlyHighlightsSection(ActivityReport report)
     {
-        var section = CreateSectionCard("年度足跡與月度趨勢");
+        var section = CreateSectionCard("年度足跡、月度趨勢與里程碑");
         section.Margin = new Thickness(0, 0, 0, 14);
         var panel = (StackPanel)section.Child;
 
-        var strip = new UniformGrid { Columns = 3, Margin = new Thickness(0, 0, 0, 10) };
+        var strip = new UniformGrid { Columns = 4, Margin = new Thickness(0, 0, 0, 12) };
         string mostActiveLabel = report.MostActiveDate.HasValue
-            ? $"{report.MostActiveDate.Value:MM/dd}（{ActivityReportBuilder.FormatDuration(report.MostActiveDateSeconds)}）"
+            ? $"{report.MostActiveDate.Value:MM/dd}（{FormatCompactDuration(report.MostActiveDateSeconds)}）"
             : "尚無紀錄";
+        string activeDaysLabel = report.ActiveDays > 0
+            ? $"{report.ActiveDays} 天（{report.ActiveDaysRatioPercent:0.0}%）"
+            : "0 天";
 
-        strip.Children.Add(CreateMiniHighlight("活躍天數", $"{report.ActiveDays} 天"));
+        strip.Children.Add(CreateMiniHighlight("活躍天數與陪伴率", activeDaysLabel));
+        strip.Children.Add(CreateMiniHighlight("日均活躍時長", ActivityReportBuilder.FormatDuration(report.AverageDailyActiveSeconds)));
         strip.Children.Add(CreateMiniHighlight("最長連續活躍", $"{report.LongestStreakDays} 天"));
         strip.Children.Add(CreateMiniHighlight("最忙碌的一天", mostActiveLabel));
         panel.Children.Add(strip);
@@ -381,13 +408,27 @@ public sealed class ReportShareCardControl : Border
         if (report.MonthlyBreakdown is { Count: 12 })
         {
             long maxMonthSec = Math.Max(1, report.MonthlyBreakdown.Max(m => m.ActiveSeconds));
-            var barsGrid = new UniformGrid { Columns = 12, Height = 72, VerticalAlignment = VerticalAlignment.Bottom };
+            var barsGrid = new UniformGrid { Columns = 12, Height = 86, VerticalAlignment = VerticalAlignment.Bottom };
 
             foreach (var m in report.MonthlyBreakdown)
             {
+                bool isBusiest = report.BusiestMonth.HasValue && m.Month == report.BusiestMonth.Value && m.ActiveSeconds > 0;
                 var col = new Grid();
+                col.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
                 col.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
                 col.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+                var peakTag = new TextBlock
+                {
+                    Text = isBusiest ? FormatCompactDuration(m.ActiveSeconds) : string.Empty,
+                    FontSize = 9,
+                    FontWeight = FontWeights.Bold,
+                    Foreground = new SolidColorBrush(Color.FromRgb(0xC8, 0x53, 0x22)),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    Margin = new Thickness(0, 0, 0, 2)
+                };
+                Grid.SetRow(peakTag, 0);
+                col.Children.Add(peakTag);
 
                 double ratio = m.ActiveSeconds > 0
                     ? Math.Clamp((double)m.ActiveSeconds / maxMonthSec, 0.1, 1.0)
@@ -399,31 +440,120 @@ public sealed class ReportShareCardControl : Border
                     VerticalAlignment = VerticalAlignment.Bottom,
                     HorizontalAlignment = HorizontalAlignment.Center,
                     CornerRadius = new CornerRadius(3, 3, 0, 0),
-                    Background = m.ActiveSeconds > 0
-                        ? new SolidColorBrush(Color.FromRgb(0xF2, 0x99, 0x5A))
-                        : new SolidColorBrush(Color.FromRgb(0xEE, 0xE6, 0xDB))
+                    Background = isBusiest
+                        ? new SolidColorBrush(Color.FromRgb(0xD9, 0x5D, 0x2B))
+                        : (m.ActiveSeconds > 0
+                            ? new SolidColorBrush(Color.FromRgb(0xF2, 0x99, 0x5A))
+                            : new SolidColorBrush(Color.FromRgb(0xEE, 0xE6, 0xDB)))
                 };
-                Grid.SetRow(bar, 0);
+                Grid.SetRow(bar, 1);
                 col.Children.Add(bar);
 
                 var label = new TextBlock
                 {
                     Text = $"{m.Month}月",
                     FontSize = 9.5,
-                    Foreground = new SolidColorBrush(Color.FromRgb(0x8C, 0x77, 0x62)),
+                    FontWeight = isBusiest ? FontWeights.Bold : FontWeights.Normal,
+                    Foreground = new SolidColorBrush(isBusiest
+                        ? Color.FromRgb(0xB8, 0x52, 0x26)
+                        : Color.FromRgb(0x8C, 0x77, 0x62)),
                     HorizontalAlignment = HorizontalAlignment.Center,
                     Margin = new Thickness(0, 3, 0, 0)
                 };
-                Grid.SetRow(label, 1);
+                Grid.SetRow(label, 2);
                 col.Children.Add(label);
 
                 barsGrid.Children.Add(col);
             }
 
             panel.Children.Add(barsGrid);
+
+            if (report.BusiestMonth.HasValue && report.BusiestMonthSeconds > 0)
+            {
+                panel.Children.Add(new TextBlock
+                {
+                    Text = $"年度最高峰月份：{report.BusiestMonth.Value} 月（累計 {ActivityReportBuilder.FormatDuration(report.BusiestMonthSeconds)}）",
+                    FontSize = 11,
+                    Foreground = new SolidColorBrush(Color.FromRgb(0x8C, 0x77, 0x62)),
+                    Margin = new Thickness(0, 6, 0, 0)
+                });
+            }
+        }
+
+        // Yearly unlocked achievements strip
+        var yearAchievements = report.YearUnlockedAchievements;
+        if (yearAchievements != null)
+        {
+            var achPanel = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
+            achPanel.Children.Add(new TextBlock
+            {
+                Text = yearAchievements.Count > 0
+                    ? $"今年解鎖成就（{yearAchievements.Count} / {AchievementCatalog.All.Count}）"
+                    : "今年解鎖成就（尚在累積中，繼續一起加油！）",
+                FontSize = 11,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = new SolidColorBrush(Color.FromRgb(0x7D, 0x68, 0x54)),
+                Margin = new Thickness(0, 0, 0, 5)
+            });
+
+            if (yearAchievements.Count > 0)
+            {
+                var wrap = new WrapPanel();
+                const int maxVisibleBadges = 6;
+                foreach (var ach in yearAchievements.Take(maxVisibleBadges))
+                {
+                    wrap.Children.Add(new Border
+                    {
+                        Background = new SolidColorBrush(Color.FromRgb(0xFF, 0xF7, 0xE6)),
+                        BorderBrush = new SolidColorBrush(Color.FromRgb(0xEB, 0xC9, 0x82)),
+                        BorderThickness = new Thickness(1),
+                        CornerRadius = new CornerRadius(8),
+                        Padding = new Thickness(7, 2, 7, 2),
+                        Margin = new Thickness(0, 0, 6, 5),
+                        Child = new TextBlock
+                        {
+                            Text = $"{ach.BadgeEmoji} {ach.Title}",
+                            FontSize = 10.5,
+                            FontWeight = FontWeights.SemiBold,
+                            Foreground = new SolidColorBrush(Color.FromRgb(0x8C, 0x56, 0x0A))
+                        }
+                    });
+                }
+
+                if (yearAchievements.Count > maxVisibleBadges)
+                {
+                    wrap.Children.Add(new Border
+                    {
+                        Background = new SolidColorBrush(Color.FromRgb(0xF5, 0xEC, 0xE2)),
+                        CornerRadius = new CornerRadius(8),
+                        Padding = new Thickness(7, 2, 7, 2),
+                        Margin = new Thickness(0, 0, 6, 5),
+                        Child = new TextBlock
+                        {
+                            Text = $"+{yearAchievements.Count - maxVisibleBadges} 項",
+                            FontSize = 10.5,
+                            Foreground = new SolidColorBrush(Color.FromRgb(0x7D, 0x68, 0x54))
+                        }
+                    });
+                }
+
+                achPanel.Children.Add(wrap);
+            }
+
+            panel.Children.Add(achPanel);
         }
 
         return section;
+    }
+
+    private static string FormatCompactDuration(long seconds)
+    {
+        if (seconds <= 0) return "0m";
+        if (seconds >= 3600)
+        {
+            return $"{seconds / 3600.0:0.#}h";
+        }
+        return $"{Math.Max(1, seconds / 60)}m";
     }
 
     private static UIElement CreateMiniHighlight(string label, string value)
@@ -438,7 +568,7 @@ public sealed class ReportShareCardControl : Border
         sp.Children.Add(new TextBlock
         {
             Text = value,
-            FontSize = 13,
+            FontSize = 12.5,
             FontWeight = FontWeights.Bold,
             Foreground = new SolidColorBrush(Color.FromRgb(0xB8, 0x52, 0x26)),
             TextTrimming = TextTrimming.CharacterEllipsis
@@ -453,34 +583,4 @@ public sealed class ReportShareCardControl : Border
         Foreground = new SolidColorBrush(Color.FromRgb(0xA6, 0x93, 0x7F)),
         Margin = new Thickness(0, 6, 0, 6)
     };
-
-    private static BitmapImage? TryLoadPetAvatar(string characterId)
-    {
-        try
-        {
-            string[] candidates =
-            {
-                Path.Combine(AppContext.BaseDirectory, "assets", characterId, "icons", "icon.png"),
-                Path.Combine(AppContext.BaseDirectory, "assets", "app_icon.png")
-            };
-
-            foreach (string path in candidates)
-            {
-                if (!File.Exists(path)) continue;
-                var bmp = new BitmapImage();
-                bmp.BeginInit();
-                bmp.CacheOption = BitmapCacheOption.OnLoad;
-                bmp.UriSource = new Uri(path, UriKind.Absolute);
-                bmp.DecodePixelWidth = 128;
-                bmp.EndInit();
-                bmp.Freeze();
-                return bmp;
-            }
-        }
-        catch
-        {
-            // Ignore missing or unreadable avatar
-        }
-        return null;
-    }
 }

@@ -26,6 +26,7 @@ public sealed class ActivityTrackingCoordinator : IDisposable
     private readonly ActivityStatsAggregator _aggregator = new();
     private readonly SqliteStatsRepository _repository;
     private readonly HealthReminderEngine _reminderEngine = new();
+    private readonly DailyMilestoneTracker _dailyMilestoneTracker;
     private readonly Dictionary<string, long> _todayAppSeconds = new(StringComparer.OrdinalIgnoreCase);
     private DateOnly _todayDate;
 
@@ -63,6 +64,7 @@ public sealed class ActivityTrackingCoordinator : IDisposable
     public event Action? TrackingStateChanged;
     public event Action<ReminderNotification>? ReminderTriggered;
     public event Action<AchievementDefinition>? AchievementUnlocked;
+    public event Action<DailyMilestoneNotification>? DailyMilestoneReached;
     public event Action? EveningWrapUpDue;
 
     public ActivityTrackingCoordinator(
@@ -80,6 +82,8 @@ public sealed class ActivityTrackingCoordinator : IDisposable
         _probe = probe ?? new Win32SystemActivityProbe();
         _nowProvider = nowProvider ?? (() => DateTime.Now);
         _isBongoActivePredicate = isBongoActivePredicate ?? (() => false);
+        _todayDate = DateOnly.FromDateTime(_nowProvider());
+        _dailyMilestoneTracker = new DailyMilestoneTracker(_todayDate);
 
         string resolvedDbPath = string.IsNullOrWhiteSpace(databasePath)
             ? SettingsManager.GetStatsDatabasePath()
@@ -112,6 +116,7 @@ public sealed class ActivityTrackingCoordinator : IDisposable
         if (_repository.IsReady)
         {
             ReloadTodayAppSecondsCache(_todayDate);
+            SeedDailyMilestonesForToday(_todayDate);
         }
 
         return OpenStatus;
@@ -135,6 +140,7 @@ public sealed class ActivityTrackingCoordinator : IDisposable
             _todayAppSeconds.Clear();
             _newlyUnlockedTodayCount = 0;
             _reminderEngine.ResetAllTransientState();
+            _dailyMilestoneTracker.Reset(DateOnly.FromDateTime(_nowProvider()));
         }
         return ok;
     }
@@ -256,6 +262,7 @@ public sealed class ActivityTrackingCoordinator : IDisposable
             _todayDate = today;
             _todayAppSeconds.Clear();
             _newlyUnlockedTodayCount = 0;
+            _dailyMilestoneTracker.Reset(today);
         }
 
         double idleSeconds = _probe.GetSystemIdleSeconds();
@@ -356,12 +363,49 @@ public sealed class ActivityTrackingCoordinator : IDisposable
             return false;
         }
 
-        if (!_isShuttingDown && !_isHiddenByBossKey && !_isSystemSuspended && _settings.HealthReminders.EnableAchievements)
+        if (!_isShuttingDown && !_isHiddenByBossKey && !_isSystemSuspended)
         {
-            EvaluateAndUnlockAchievements();
+            if (_settings.HealthReminders.EnableAchievements)
+            {
+                EvaluateAndUnlockAchievements();
+            }
+
+            if (_settings.HealthReminders.EnablePetReactions)
+            {
+                EvaluateDailyMilestones();
+            }
         }
 
         return true;
+    }
+
+    private void SeedDailyMilestonesForToday(DateOnly today)
+    {
+        var summaries = _repository.GetDailySummaries(today, today);
+        if (summaries.Count > 0)
+        {
+            _dailyMilestoneTracker.Seed(today, summaries[0].KeyPresses, summaries[0].ActiveSeconds);
+        }
+        else
+        {
+            _dailyMilestoneTracker.Reset(today);
+        }
+    }
+
+    internal void EvaluateDailyMilestones()
+    {
+        if (!_repository.IsReady || !_settings.HealthReminders.EnablePetReactions) return;
+        if (_settings.HealthReminders.SuppressInFullscreen && _probe.IsFullscreenActive()) return;
+
+        DateOnly today = DateOnly.FromDateTime(_nowProvider());
+        var summaries = _repository.GetDailySummaries(today, today);
+        if (summaries.Count == 0) return;
+
+        var reached = _dailyMilestoneTracker.Evaluate(today, summaries[0].KeyPresses, summaries[0].ActiveSeconds);
+        for (int i = 0; i < reached.Count; i++)
+        {
+            DailyMilestoneReached?.Invoke(reached[i]);
+        }
     }
 
     internal void EvaluateAndUnlockAchievements()

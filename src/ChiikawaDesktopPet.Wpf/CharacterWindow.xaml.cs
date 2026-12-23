@@ -8,6 +8,7 @@ using System.Windows.Interop;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using ChiikawaDesktopPet.Core;
+using ChiikawaDesktopPet.Core.Stats;
 
 namespace ChiikawaDesktopPet.Wpf;
 
@@ -923,16 +924,7 @@ public partial class CharacterWindow : Window, IClickThroughWindow
             !_isDragging && !_isFalling && !_isJumping && !_isAnimating && !_isInteracting &&
             RandomAnimationsEnabled)
         {
-            string? match = null;
-            var inPlace = InPlaceAnimationNames();
-            for (int i = 0; i < inPlace.Count; i++)
-            {
-                if (string.Equals(inPlace[i], preferredAnimation, StringComparison.OrdinalIgnoreCase))
-                {
-                    match = inPlace[i];
-                    break;
-                }
-            }
+            string? match = PetReactionAnimationResolver.ResolveAnimation(preferredAnimation, InPlaceAnimationNames());
             if (match != null)
             {
                 PlayAnimationByName(match);

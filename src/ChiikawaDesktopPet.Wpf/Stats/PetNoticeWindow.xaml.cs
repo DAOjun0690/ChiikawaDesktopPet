@@ -218,7 +218,7 @@ public partial class PetNoticeWindow : Window
     private void ApplyAvatar(string characterId, string fallbackEmoji)
     {
         AvatarFallbackText.Text = fallbackEmoji;
-        var avatar = TryLoadPetAvatar(characterId);
+        var avatar = PetAvatarLoader.TryLoad(characterId, decodePixelWidth: 96);
         if (avatar != null)
         {
             AvatarImage.Source = avatar;
@@ -283,35 +283,5 @@ public partial class PetNoticeWindow : Window
     {
         _autoCloseTimer.Stop();
         base.OnClosed(e);
-    }
-
-    private static BitmapImage? TryLoadPetAvatar(string characterId)
-    {
-        try
-        {
-            string[] candidates =
-            {
-                Path.Combine(AppContext.BaseDirectory, "assets", characterId, "icons", "icon.png"),
-                Path.Combine(AppContext.BaseDirectory, "assets", "app_icon.png")
-            };
-
-            foreach (string path in candidates)
-            {
-                if (!File.Exists(path)) continue;
-                var bmp = new BitmapImage();
-                bmp.BeginInit();
-                bmp.CacheOption = BitmapCacheOption.OnLoad;
-                bmp.UriSource = new Uri(path, UriKind.Absolute);
-                bmp.DecodePixelWidth = 96;
-                bmp.EndInit();
-                bmp.Freeze();
-                return bmp;
-            }
-        }
-        catch
-        {
-            // Fall back to emoji
-        }
-        return null;
     }
 }

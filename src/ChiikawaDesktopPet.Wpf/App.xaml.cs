@@ -619,6 +619,7 @@ public partial class App : Application
         var statsOpenStatus = _activityCoordinator.Initialize();
         _activityCoordinator.ReminderTriggered += OnHealthReminderTriggered;
         _activityCoordinator.AchievementUnlocked += OnAchievementUnlocked;
+        _activityCoordinator.DailyMilestoneReached += OnDailyMilestoneReached;
         _activityCoordinator.EveningWrapUpDue += OnEveningWrapUpDue;
         _bongoWindow = CreateBongoWindow();
         // ponytail: defer ShowBongo() & WH_MOUSE_LL hook installation until after character restore finishes to prevent OS-wide mouse freeze on startup
@@ -2751,6 +2752,8 @@ public partial class App : Application
         _morningGreetingWindow = new MorningGreetingWindow(summary, () => ShowStatsDashboard(initialTabIndex: 3));
         _morningGreetingWindow.Closed += (_, _) => _morningGreetingWindow = null;
         _morningGreetingWindow.Show();
+
+        TryTriggerPetReaction(summary.PetSpeakerId, $"{summary.GreetingTitle}\n{summary.PetMessage}", 7000, "wave");
     }
 
     private void OnHealthReminderTriggered(ReminderNotification reminder)
@@ -2785,7 +2788,19 @@ public partial class App : Application
             onOpenAchievementsTab: () => ShowStatsDashboard(initialTabIndex: 4),
             verticalOffset: offset));
 
-        TryTriggerPetReaction(achievement.SpeakerId, $"{achievement.BadgeEmoji} 成就解鎖：{achievement.Title}\n{achievement.UnlockMessage}", 7500, achievement.PreferredAnimation);
+        TryTriggerPetReaction(achievement.SpeakerId, $"{achievement.BadgeEmoji} 成就解鎖：{achievement.Title}\n{achievement.UnlockMessage}", 7500, achievement.PreferredAnimation, maxPets: 3);
+    }
+
+    private void OnDailyMilestoneReached(DailyMilestoneNotification milestone)
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(() => OnDailyMilestoneReached(milestone));
+            return;
+        }
+        if (_isShuttingDown || IsAllHidden || _isSystemSuspended || _activityCoordinator == null) return;
+
+        TryTriggerPetReaction(milestone.SpeakerId, $"{milestone.Title}\n{milestone.Message}", 7000, milestone.PreferredAnimation, maxPets: 2);
     }
 
     private void OnEveningWrapUpDue()
@@ -2848,19 +2863,57 @@ public partial class App : Application
         _activeNotices.Clear();
     }
 
-    private void TryTriggerPetReaction(string speakerId, string message, int durationMs, string? preferredAnimation)
+    private bool TryTriggerPetReaction(string speakerId, string message, int durationMs, string? preferredAnimation, int maxPets = 1, bool ignoreSetting = false)
     {
-        if (_isShuttingDown || IsAllHidden || _isSystemSuspended) return;
-        if (!_settings.ActivityStats.HealthReminders.EnablePetReactions) return;
+        if (_isShuttingDown || IsAllHidden || _isSystemSuspended) return false;
+        if (!ignoreSetting && !_settings.ActivityStats.HealthReminders.EnablePetReactions) return false;
 
         var candidates = _instances.Values
             .Where(i => !i.Window.IsShuttingDown && !i.Window.IsPetHidden && !i.Window.IsInteracting && !i.Window.AlwaysShowBubble)
+            .OrderByDescending(i => string.Equals(i.CharacterKey, speakerId, StringComparison.OrdinalIgnoreCase))
             .ToList();
-        if (candidates.Count == 0) return;
+        if (candidates.Count == 0) return false;
 
-        var target = candidates.FirstOrDefault(i => string.Equals(i.CharacterKey, speakerId, StringComparison.OrdinalIgnoreCase))
-            ?? candidates[0];
-        target.Window.TryShowReaction(message, durationMs, preferredAnimation);
+        int limit = Math.Clamp(maxPets, 1, candidates.Count);
+        int reactedCount = 0;
+        for (int idx = 0; idx < candidates.Count && reactedCount < limit; idx++)
+        {
+            if (candidates[idx].Window.TryShowReaction(message, durationMs, preferredAnimation))
+            {
+                reactedCount++;
+            }
+        }
+        return reactedCount > 0;
+    }
+
+    private void PreviewPetReactionFromSettings()
+    {
+        if (IsAllHidden)
+        {
+            System.Windows.MessageBox.Show(
+                "目前角色正處於「一鍵隱藏」狀態，請先解除封印再測試桌寵互動。",
+                "測試桌寵互動",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return;
+        }
+
+        bool triggered = TryTriggerPetReaction(
+            "chiikawa",
+            "🐾 桌寵主動互動測試！\n達標、久坐提醒或成就解鎖時，我們會這樣出來幫你加油喔～",
+            6000,
+            "cheer",
+            maxPets: 2,
+            ignoreSetting: true);
+
+        if (!triggered)
+        {
+            System.Windows.MessageBox.Show(
+                "目前畫面上沒有可互動的桌寵（可能尚未生成角色，或所有角色皆開啟了永久對話框／正在互動中）。",
+                "測試桌寵互動",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+        }
     }
 
     private void CloseMorningGreetingIfOpen()
@@ -2991,7 +3044,8 @@ public partial class App : Application
             setStartupEnabled: SetLaunchOnWindowsStartup,
             previewMorningGreeting: ShowMorningGreetingCard,
             previewEveningWrapUp: ShowEveningWrapUpCard,
-            previewHiddenReminder: PreviewHiddenReminderCard);
+            previewHiddenReminder: PreviewHiddenReminderCard,
+            previewPetReaction: PreviewPetReactionFromSettings);
         if (initialTabIndex.HasValue)
         {
             _statsDashboardWindow.SelectTab(initialTabIndex.Value);

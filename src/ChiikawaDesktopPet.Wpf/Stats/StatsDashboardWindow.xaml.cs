@@ -25,6 +25,7 @@ public partial class StatsDashboardWindow : Window
     private readonly Action? _previewMorningGreeting;
     private readonly Action? _previewEveningWrapUp;
     private readonly Action? _previewHiddenReminder;
+    private readonly Action? _previewPetReaction;
 
     private DateOnly _reportAnchorDate = DateOnly.FromDateTime(DateTime.Today);
     private ActivityReport? _currentReport;
@@ -37,7 +38,8 @@ public partial class StatsDashboardWindow : Window
         Func<bool, bool>? setStartupEnabled = null,
         Action? previewMorningGreeting = null,
         Action? previewEveningWrapUp = null,
-        Action? previewHiddenReminder = null)
+        Action? previewHiddenReminder = null,
+        Action? previewPetReaction = null)
     {
         _coordinator = coordinator ?? throw new ArgumentNullException(nameof(coordinator));
         _saveSettingsCallback = saveSettingsCallback ?? throw new ArgumentNullException(nameof(saveSettingsCallback));
@@ -46,6 +48,7 @@ public partial class StatsDashboardWindow : Window
         _previewMorningGreeting = previewMorningGreeting;
         _previewEveningWrapUp = previewEveningWrapUp;
         _previewHiddenReminder = previewHiddenReminder;
+        _previewPetReaction = previewPetReaction;
 
         InitializeComponent();
 
@@ -199,6 +202,14 @@ public partial class StatsDashboardWindow : Window
             2 => ReportPeriodKind.Monthly,
             3 => ReportPeriodKind.Yearly,
             _ => ReportPeriodKind.Daily
+        };
+
+        TodayPeriodButton.Content = kind switch
+        {
+            ReportPeriodKind.Weekly => "本週",
+            ReportPeriodKind.Monthly => "本月",
+            ReportPeriodKind.Yearly => "今年",
+            _ => "今天"
         };
 
         _currentReport = ActivityReportBuilder.Build(_coordinator.Repository, kind, _reportAnchorDate);
@@ -758,6 +769,11 @@ public partial class StatsDashboardWindow : Window
     private void OnPreviewEveningWrapUpClick(object sender, RoutedEventArgs e)
     {
         _previewEveningWrapUp?.Invoke();
+    }
+
+    private void OnPreviewPetReactionClick(object sender, RoutedEventArgs e)
+    {
+        _previewPetReaction?.Invoke();
     }
 
     private void OnLaunchOnStartupClick(object sender, RoutedEventArgs e)
