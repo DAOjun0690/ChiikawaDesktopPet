@@ -1,0 +1,142 @@
+<!-- src/ChiikawaDesktopPet.Wpf/Stats/HiddenReminderWindow.xaml -->
+<Window x:Class="ChiikawaDesktopPet.Wpf.Stats.HiddenReminderWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="桌寵隱藏提醒"
+        Width="372"
+        SizeToContent="Height"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        Topmost="True"
+        FontFamily="Segoe UI, Microsoft JhengHei UI"
+        MouseEnter="OnCardMouseEnter"
+        MouseLeave="OnCardMouseLeave">
+    <Border Margin="10"
+            CornerRadius="16"
+            BorderThickness="1.5"
+            BorderBrush="#EDDAC5"
+            Padding="16">
+        <Border.Background>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#FFFCF7" Offset="0"/>
+                <GradientStop Color="#FFF4E6" Offset="1"/>
+            </LinearGradientBrush>
+        </Border.Background>
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="16" ShadowDepth="4" Opacity="0.18" Color="#5C4028"/>
+        </Border.Effect>
+
+        <StackPanel>
+            <!-- Top Row: Avatar + Title + Close -->
+            <Grid Margin="0,0,0,10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0"
+                        Width="48"
+                        Height="48"
+                        CornerRadius="24"
+                        Background="#FFE8D1"
+                        BorderBrush="#F2A672"
+                        BorderThickness="1.5"
+                        Margin="0,0,12,0"
+                        ClipToBounds="True">
+                    <Grid>
+                        <TextBlock x:Name="AvatarFallbackText"
+                                   Text="🐾"
+                                   FontSize="22"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"/>
+                        <Image x:Name="AvatarImage" Stretch="UniformToFill" Visibility="Collapsed"/>
+                    </Grid>
+                </Border>
+
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="桌寵還在躲貓貓喔！"
+                               FontSize="15"
+                               FontWeight="Bold"
+                               Foreground="#4A3525"/>
+                    <TextBlock x:Name="DurationText"
+                               Text="已一鍵隱藏 2 小時"
+                               FontSize="11.5"
+                               Foreground="#8C7762"
+                               Margin="0,2,0,0"/>
+                </StackPanel>
+
+                <Button Grid.Column="2"
+                        Content="✕"
+                        Width="24"
+                        Height="24"
+                        VerticalAlignment="Top"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Foreground="#9A8672"
+                        FontSize="12"
+                        Cursor="Hand"
+                        Click="OnKeepHiddenClick"/>
+            </Grid>
+
+            <!-- Body Message -->
+            <TextBlock x:Name="MessageText"
+                       Text="你之前啟用了一鍵隱藏，目前桌寵與背景活動統計皆處於暫停狀態。需要現在把大家叫出來嗎？"
+                       FontSize="12.5"
+                       Foreground="#5E4938"
+                       TextWrapping="Wrap"
+                       Margin="0,0,0,12"/>
+
+            <!-- Actions -->
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="繼續隱藏"
+                        Padding="11,5"
+                        Margin="0,0,8,0"
+                        FontSize="12"
+                        FontWeight="SemiBold"
+                        Foreground="#8C6245"
+                        Background="#FFF2E5"
+                        BorderBrush="#F2CFAF"
+                        BorderThickness="1"
+                        Cursor="Hand"
+                        Click="OnKeepHiddenClick">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="8"
+                                    Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
+
+                <Button Content="解除封印"
+                        Padding="14,5"
+                        FontSize="12"
+                        FontWeight="SemiBold"
+                        Foreground="White"
+                        Background="#E67E45"
+                        BorderThickness="0"
+                        Cursor="Hand"
+                        Click="OnUnhideClick">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border Background="{TemplateBinding Background}"
+                                    CornerRadius="8"
+                                    Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>

@@ -10,9 +10,17 @@ public sealed class ActivityStatsSettings
     public const int MinIdleThresholdSeconds = 30;
     public const int MaxIdleThresholdSeconds = 3600;
     public const int DefaultIdleThresholdSeconds = 300;
+    public const int MinHiddenReminderDelayMinutes = 15;
+    public const int MaxHiddenReminderDelayMinutes = 720;
+    public const int DefaultHiddenReminderDelayMinutes = 120;
+    public const int DefaultHiddenReminderDayStartHour = 8;
+    public const int DefaultHiddenReminderDayEndHour = 20;
     public const double DefaultMetersPerPixel = 0.0002645833; // ~96 DPI (25.4mm / 96 / 1000)
 
     private int _idleThresholdSeconds = DefaultIdleThresholdSeconds;
+    private int _hiddenReminderDelayMinutes = DefaultHiddenReminderDelayMinutes;
+    private int _hiddenReminderDayStartHour = DefaultHiddenReminderDayStartHour;
+    private int _hiddenReminderDayEndHour = DefaultHiddenReminderDayEndHour;
     private List<string> _excludedProcesses = new();
 
     public bool IsEnabled { get; set; } = true;
@@ -30,6 +38,30 @@ public sealed class ActivityStatsSettings
     public bool EnableMorningGreeting { get; set; } = true;
 
     public string LastMorningGreetingDate { get; set; } = string.Empty;
+
+    public bool EnableHiddenReminder { get; set; } = true;
+
+    public int HiddenReminderDelayMinutes
+    {
+        get => _hiddenReminderDelayMinutes;
+        set => _hiddenReminderDelayMinutes = Math.Clamp(value, MinHiddenReminderDelayMinutes, MaxHiddenReminderDelayMinutes);
+    }
+
+    public int HiddenReminderDayStartHour
+    {
+        get => _hiddenReminderDayStartHour;
+        set => _hiddenReminderDayStartHour = Math.Clamp(value, 0, 23);
+    }
+
+    public int HiddenReminderDayEndHour
+    {
+        get => _hiddenReminderDayEndHour;
+        set => _hiddenReminderDayEndHour = Math.Clamp(value, 1, 24);
+    }
+
+    public string LastHiddenReminderDate { get; set; } = string.Empty;
+
+    public HealthReminderSettings HealthReminders { get; set; } = new();
 
     public List<string> ExcludedProcesses
     {

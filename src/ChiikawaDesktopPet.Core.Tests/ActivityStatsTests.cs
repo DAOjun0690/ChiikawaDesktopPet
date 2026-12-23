@@ -222,4 +222,50 @@ public sealed class ActivityStatsTests : IDisposable
         Assert.Equal("Visual Studio Code", summary.YesterdayTopApp);
         Assert.Contains("早安", summary.GreetingTitle);
     }
+
+    [Fact]
+    public void HiddenReminderPolicy_RemindsOnlyInDaytimeAfterDelayAndOncePerDay()
+    {
+        var settings = new ActivityStatsSettings
+        {
+            EnableHiddenReminder = true,
+            HiddenReminderDelayMinutes = 120,
+            HiddenReminderDayStartHour = 8,
+            HiddenReminderDayEndHour = 20
+        };
+
+        // User hides at 22:30 before closing laptop lid
+        DateTime hiddenSince = new(2026, 12, 22, 22, 30, 0);
+
+        // Late night (01:00, hidden 2.5h) -> nighttime, must NOT remind
+        Assert.False(HiddenReminderPolicy.ShouldRemind(settings, true, hiddenSince, new DateTime(2026, 12, 23, 1, 0, 0)));
+
+        // Early morning before 08:00 (07:59) -> still nighttime, must NOT remind
+        Assert.False(HiddenReminderPolicy.ShouldRemind(settings, true, hiddenSince, new DateTime(2026, 12, 23, 7, 59, 0)));
+
+        // Morning 09:00 (hidden 10.5h, daytime) -> SHOULD remind
+        DateTime morningWake = new(2026, 12, 23, 9, 0, 0);
+        Assert.True(HiddenReminderPolicy.ShouldRemind(settings, true, hiddenSince, morningWake));
+
+        // After marking reminded today -> must NOT remind again same day
+        HiddenReminderPolicy.MarkRemindedToday(settings, DateOnly.FromDateTime(morningWake));
+        Assert.False(HiddenReminderPolicy.ShouldRemind(settings, true, hiddenSince, new DateTime(2026, 12, 23, 14, 0, 0)));
+
+        // Next morning -> SHOULD remind again
+        Assert.True(HiddenReminderPolicy.ShouldRemind(settings, true, hiddenSince, new DateTime(2026, 12, 24, 9, 0, 0)));
+
+        // Daytime hide for only 45 min (< 120 min) -> must NOT remind
+        Assert.False(HiddenReminderPolicy.ShouldRemind(
+            settings,
+            true,
+            new DateTime(2026, 12, 24, 10, 0, 0),
+            new DateTime(2026, 12, 24, 10, 45, 0)));
+
+        // Evening 20:00 (boundary) -> nighttime, must NOT remind
+        Assert.False(HiddenReminderPolicy.ShouldRemind(settings, true, hiddenSince, new DateTime(2026, 12, 24, 20, 0, 0)));
+
+        // Disabled -> must NOT remind
+        settings.EnableHiddenReminder = false;
+        Assert.False(HiddenReminderPolicy.ShouldRemind(settings, true, hiddenSince, new DateTime(2026, 12, 24, 11, 0, 0)));
+    }
 }

@@ -1,0 +1,157 @@
+<!-- src/ChiikawaDesktopPet.Wpf/Stats/PetNoticeWindow.xaml -->
+<Window x:Class="ChiikawaDesktopPet.Wpf.Stats.PetNoticeWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="桌面提醒"
+        Width="376"
+        SizeToContent="Height"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        Topmost="True"
+        FontFamily="Segoe UI, Microsoft JhengHei UI"
+        MouseEnter="OnCardMouseEnter"
+        MouseLeave="OnCardMouseLeave">
+    <Border x:Name="CardBorder"
+            Margin="10"
+            CornerRadius="16"
+            BorderThickness="1.5"
+            BorderBrush="#EDDAC5"
+            Padding="16">
+        <Border.Background>
+            <LinearGradientBrush x:Name="CardGradient" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop x:Name="GradientTop" Color="#FFFCF7" Offset="0"/>
+                <GradientStop x:Name="GradientBottom" Color="#FFF4E6" Offset="1"/>
+            </LinearGradientBrush>
+        </Border.Background>
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="16" ShadowDepth="4" Opacity="0.18" Color="#5C4028"/>
+        </Border.Effect>
+
+        <StackPanel>
+            <!-- Header -->
+            <Grid Margin="0,0,0,8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <Border x:Name="AvatarBorder"
+                        Grid.Column="0"
+                        Width="44"
+                        Height="44"
+                        CornerRadius="22"
+                        Background="#FFE8D1"
+                        BorderBrush="#F2A672"
+                        BorderThickness="1.5"
+                        Margin="0,0,12,0"
+                        ClipToBounds="True">
+                    <Grid>
+                        <TextBlock x:Name="AvatarFallbackText"
+                                   Text="🐾"
+                                   FontSize="20"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"/>
+                        <Image x:Name="AvatarImage" Stretch="UniformToFill" Visibility="Collapsed"/>
+                    </Grid>
+                </Border>
+
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock x:Name="BadgeLabelText"
+                               Text=""
+                               FontSize="10.5"
+                               FontWeight="SemiBold"
+                               Foreground="#C85D2B"
+                               Visibility="Collapsed"/>
+                    <TextBlock x:Name="TitleText"
+                               Text="提醒"
+                               FontSize="14.5"
+                               FontWeight="Bold"
+                               Foreground="#4A3525"
+                               TextWrapping="Wrap"/>
+                    <TextBlock x:Name="SubtitleText"
+                               Text=""
+                               FontSize="11"
+                               Foreground="#8C7762"
+                               Margin="0,1,0,0"
+                               Visibility="Collapsed"/>
+                </StackPanel>
+
+                <Button Grid.Column="2"
+                        Content="✕"
+                        Width="24"
+                        Height="24"
+                        VerticalAlignment="Top"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Foreground="#9A8672"
+                        FontSize="12"
+                        Cursor="Hand"
+                        Click="OnCloseClick"/>
+            </Grid>
+
+            <!-- Optional Holiday Banner -->
+            <Border x:Name="HolidayBanner"
+                    Background="#FFF0F0"
+                    BorderBrush="#F4C7C3"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="9,5"
+                    Margin="0,0,0,8"
+                    Visibility="Collapsed">
+                <TextBlock x:Name="HolidayBannerText"
+                           Text=""
+                           FontSize="11.5"
+                           Foreground="#9E3B33"
+                           TextWrapping="Wrap"/>
+            </Border>
+
+            <!-- Optional KPI Strip (used by Evening Wrap-Up) -->
+            <Border x:Name="MetricsContainer"
+                    Background="#FFFFFF"
+                    BorderBrush="#F0E4D6"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Padding="10,7"
+                    Margin="0,0,0,9"
+                    Visibility="Collapsed">
+                <UniformGrid Columns="3">
+                    <StackPanel HorizontalAlignment="Center">
+                        <TextBlock Text="今日螢幕時間" FontSize="10" Foreground="#8C7762" HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="Metric1Value" Text="0 分" FontSize="12.5" FontWeight="Bold" Foreground="#4A3525" HorizontalAlignment="Center" Margin="0,2,0,0"/>
+                    </StackPanel>
+                    <StackPanel HorizontalAlignment="Center">
+                        <TextBlock Text="今日敲擊" FontSize="10" Foreground="#8C7762" HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="Metric2Value" Text="0" FontSize="12.5" FontWeight="Bold" Foreground="#4A3525" HorizontalAlignment="Center" Margin="0,2,0,0"/>
+                    </StackPanel>
+                    <StackPanel HorizontalAlignment="Center">
+                        <TextBlock Text="連續活躍" FontSize="10" Foreground="#8C7762" HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="Metric3Value" Text="0 天" FontSize="12.5" FontWeight="Bold" Foreground="#4A3525" HorizontalAlignment="Center" Margin="0,2,0,0"/>
+                    </StackPanel>
+                </UniformGrid>
+            </Border>
+
+            <!-- Message Body -->
+            <TextBlock x:Name="MessageText"
+                       Text=""
+                       FontSize="12.5"
+                       Foreground="#5E4938"
+                       TextWrapping="Wrap"
+                       Margin="0,0,0,12"/>
+
+            <!-- Action Buttons -->
+            <DockPanel>
+                <StackPanel x:Name="ButtonsPanel" DockPanel.Dock="Right" Orientation="Horizontal"/>
+                <TextBlock x:Name="SpeakerText"
+                           Text=""
+                           FontSize="11"
+                           Foreground="#A6937F"
+                           VerticalAlignment="Center"/>
+            </DockPanel>
+        </StackPanel>
+    </Border>
+</Window>

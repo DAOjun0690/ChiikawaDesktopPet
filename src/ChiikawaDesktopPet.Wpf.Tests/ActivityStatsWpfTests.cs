@@ -243,6 +243,19 @@ public sealed class ActivityStatsWpfTests : IDisposable
         });
     }
 
+    [Fact]
+    public void HiddenReminderWindow_RendersAndClosesCleanlyOnStaThread()
+    {
+        RunOnStaThread(() =>
+        {
+            bool unhid = false;
+            var window = new HiddenReminderWindow(TimeSpan.FromHours(10.5), () => unhid = true);
+            window.Show();
+            window.Close();
+            Assert.False(unhid);
+        });
+    }
+
     private static void RunOnStaThread(Action action)
     {
         Exception? caught = null;

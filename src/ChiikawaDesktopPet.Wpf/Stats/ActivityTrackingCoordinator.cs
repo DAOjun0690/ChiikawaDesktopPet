@@ -1,5 +1,6 @@
 // src/ChiikawaDesktopPet.Wpf/Stats/ActivityTrackingCoordinator.cs
 using System;
+using System.Collections.Generic;
 using System.Windows.Threading;
 using ChiikawaDesktopPet.Core;
 using ChiikawaDesktopPet.Core.Stats;
@@ -24,6 +25,9 @@ public sealed class ActivityTrackingCoordinator : IDisposable
 
     private readonly ActivityStatsAggregator _aggregator = new();
     private readonly SqliteStatsRepository _repository;
+    private readonly HealthReminderEngine _reminderEngine = new();
+    private readonly Dictionary<string, long> _todayAppSeconds = new(StringComparer.OrdinalIgnoreCase);
+    private DateOnly _todayDate;
 
     private DispatcherTimer? _sampleTimer;
     private DispatcherTimer? _flushTimer;
@@ -35,10 +39,12 @@ public sealed class ActivityTrackingCoordinator : IDisposable
     private bool _isRestoringProfile;
     private bool _isShuttingDown;
     private bool _isDisposed;
+    private int _newlyUnlockedTodayCount;
 
     public SqliteStatsRepository Repository => _repository;
     public ActivityStatsSettings Settings => _settings;
     public StatsRepositoryOpenStatus OpenStatus { get; private set; } = StatsRepositoryOpenStatus.Failed;
+    public int NewlyUnlockedTodayCount => _newlyUnlockedTodayCount;
 
     public bool IsManuallyPaused => _isManuallyPaused;
     public bool IsHiddenByBossKey => _isHiddenByBossKey;
@@ -55,6 +61,9 @@ public sealed class ActivityTrackingCoordinator : IDisposable
         !_isRestoringProfile;
 
     public event Action? TrackingStateChanged;
+    public event Action<ReminderNotification>? ReminderTriggered;
+    public event Action<AchievementDefinition>? AchievementUnlocked;
+    public event Action? EveningWrapUpDue;
 
     public ActivityTrackingCoordinator(
         ActivityStatsSettings settings,
@@ -99,7 +108,45 @@ public sealed class ActivityTrackingCoordinator : IDisposable
             CrashLogger.Warn($"Corrupt stats.db recovered. Backup={_repository.LastCorruptBackupPath}", "ActivityStats");
         }
 
+        _todayDate = DateOnly.FromDateTime(_nowProvider());
+        if (_repository.IsReady)
+        {
+            ReloadTodayAppSecondsCache(_todayDate);
+        }
+
         return OpenStatus;
+    }
+
+    public void SnoozeReminder(ReminderKind kind, string? processName, int minutes = 15) =>
+        _reminderEngine.Snooze(kind, processName, _nowProvider(), minutes);
+
+    public void DismissReminderForToday(ReminderKind kind, string? processName)
+    {
+        DateTime now = _nowProvider();
+        _reminderEngine.DismissForToday(kind, processName, DateOnly.FromDateTime(now), now.Hour);
+    }
+
+    public bool ClearAllStatsData()
+    {
+        Flush();
+        bool ok = _repository.ClearAllData();
+        if (ok)
+        {
+            _todayAppSeconds.Clear();
+            _newlyUnlockedTodayCount = 0;
+            _reminderEngine.ResetAllTransientState();
+        }
+        return ok;
+    }
+
+    private void ReloadTodayAppSecondsCache(DateOnly date)
+    {
+        _todayAppSeconds.Clear();
+        foreach (var app in _repository.GetAppUsage(date, date))
+        {
+            string normalized = ActivityStatsSettings.NormalizeProcessName(app.ProcessName);
+            _todayAppSeconds[normalized] = app.ActiveSeconds;
+        }
     }
 
     public void Start()
@@ -158,6 +205,7 @@ public sealed class ActivityTrackingCoordinator : IDisposable
         _isSystemSuspended = true;
         Flush();
         _aggregator.ResetTransientInputStates();
+        _reminderEngine.ResetContinuousTimers();
         SyncTrackingRuntimeState(forceStopHooksIfUnused: true);
     }
 
@@ -202,38 +250,99 @@ public sealed class ActivityTrackingCoordinator : IDisposable
         if (!IsTrackingActive) return;
 
         DateTime now = _nowProvider();
-        double idleSeconds = _probe.GetSystemIdleSeconds();
+        DateOnly today = DateOnly.FromDateTime(now);
+        if (today != _todayDate)
+        {
+            _todayDate = today;
+            _todayAppSeconds.Clear();
+            _newlyUnlockedTodayCount = 0;
+        }
 
+        double idleSeconds = _probe.GetSystemIdleSeconds();
+        bool isFullscreen = false;
+        bool fullscreenQueried = false;
+
+        bool GetFullscreen()
+        {
+            if (!fullscreenQueried)
+            {
+                fullscreenQueried = true;
+                isFullscreen = _probe.IsFullscreenActive();
+            }
+            return isFullscreen;
+        }
+
+        bool isCountedActive = true;
         if (idleSeconds >= _settings.IdleThresholdSeconds)
         {
             bool keepCounting =
-                (_settings.IgnoreIdleOnFullscreen && _probe.IsFullscreenActive()) ||
+                (_settings.IgnoreIdleOnFullscreen && GetFullscreen()) ||
                 (_settings.IgnoreIdleOnAudioPlayback && _probe.IsMediaAudioPlaying());
 
             if (!keepCounting)
             {
-                return;
+                isCountedActive = false;
             }
         }
 
-        if (!_probe.TryGetForegroundApp(out string processName, out string displayName))
+        string? foregroundProc = null;
+        string? foregroundDisplay = null;
+        long foregroundTodaySec = 0;
+
+        if (isCountedActive && _probe.TryGetForegroundApp(out string processName, out string displayName))
         {
-            return;
+            if (!_settings.IsProcessExcluded(processName))
+            {
+                foregroundProc = ActivityStatsSettings.NormalizeProcessName(processName);
+                foregroundDisplay = displayName;
+                _aggregator.RecordForegroundSeconds(processName, displayName, SampleIntervalSeconds, now);
+
+                _todayAppSeconds.TryGetValue(foregroundProc, out long prevSec);
+                foregroundTodaySec = prevSec + SampleIntervalSeconds;
+                _todayAppSeconds[foregroundProc] = foregroundTodaySec;
+            }
         }
 
-        if (_settings.IsProcessExcluded(processName))
+        if (_settings.HealthReminders.SuppressInFullscreen)
         {
-            return;
+            _ = GetFullscreen();
         }
 
-        _aggregator.RecordForegroundSeconds(processName, displayName, SampleIntervalSeconds, now);
+        var reminders = _reminderEngine.EvaluateTick(
+            _settings.HealthReminders,
+            new HealthReminderTickInput(
+                now,
+                idleSeconds,
+                _settings.IdleThresholdSeconds,
+                isFullscreen,
+                IsSuppressedByLifecycle: !IsTrackingActive,
+                foregroundProc,
+                foregroundDisplay,
+                foregroundTodaySec,
+                SampleIntervalSeconds));
+
+        for (int i = 0; i < reminders.Count; i++)
+        {
+            ReminderTriggered?.Invoke(reminders[i]);
+        }
+
+        bool hasTodayActivity = _todayAppSeconds.Count > 0;
+        if (hasTodayActivity &&
+            !(_settings.HealthReminders.SuppressInFullscreen && GetFullscreen()) &&
+            EveningWrapUpBuilder.ShouldShowNow(_settings.HealthReminders, now, hasTodayActivity))
+        {
+            EveningWrapUpDue?.Invoke();
+        }
     }
 
     public bool Flush()
     {
         if (_isDisposed) return false;
         var delta = _aggregator.DrainDelta();
-        if (delta.IsEmpty) return true;
+        if (delta.IsEmpty)
+        {
+            return true;
+        }
 
         if (!_repository.IsReady)
         {
@@ -244,8 +353,36 @@ public sealed class ActivityTrackingCoordinator : IDisposable
         if (!ok)
         {
             _aggregator.RestoreDelta(delta);
+            return false;
         }
-        return ok;
+
+        if (!_isShuttingDown && !_isHiddenByBossKey && !_isSystemSuspended && _settings.HealthReminders.EnableAchievements)
+        {
+            EvaluateAndUnlockAchievements();
+        }
+
+        return true;
+    }
+
+    internal void EvaluateAndUnlockAchievements()
+    {
+        if (!_repository.IsReady || !_settings.HealthReminders.EnableAchievements) return;
+
+        DateTime now = _nowProvider();
+        DateOnly today = DateOnly.FromDateTime(now);
+        var unlockedIds = _repository.GetUnlockedAchievementIds();
+        var totals = _repository.GetLifetimeTotals(today);
+        bool isHoliday = _settings.HealthReminders.EnableHolidayEasterEggs && HolidayCatalog.GetHoliday(today) != null;
+
+        var newlyUnlocked = AchievementCatalog.EvaluateNewlyUnlocked(totals, unlockedIds, isHoliday);
+        foreach (var achievement in newlyUnlocked)
+        {
+            if (_repository.TryUnlockAchievement(achievement.Id, now.ToUniversalTime()))
+            {
+                _newlyUnlockedTodayCount++;
+                AchievementUnlocked?.Invoke(achievement);
+            }
+        }
     }
 
     private void SyncTrackingRuntimeState(bool forceStopHooksIfUnused = false)

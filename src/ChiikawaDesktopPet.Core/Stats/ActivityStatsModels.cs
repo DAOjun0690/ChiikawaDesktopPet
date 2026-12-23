@@ -108,12 +108,28 @@ public sealed class ActivityStatsDelta
         ShortcutCounts.Count == 0;
 }
 
+public sealed record UnlockedAchievementRecord(
+    string AchievementId,
+    string UnlockedAtUtc);
+
+public sealed record StatsLifetimeTotals(
+    long TotalActiveSeconds,
+    long TotalKeyPresses,
+    long TotalClicks,
+    long TotalWheelScrolls,
+    double TotalMouseDistanceMeters,
+    int TotalActiveDays,
+    int CurrentStreakDays,
+    int LongestStreakDays,
+    bool HasLateNightActivity);
+
 public sealed class StatsExportBundle
 {
     public string ExportedAtUtc { get; set; } = string.Empty;
-    public int SchemaVersion { get; set; } = 1;
+    public int SchemaVersion { get; set; } = 2;
     public List<DailySummaryRecord> DailySummaries { get; set; } = new();
     public List<AppUsageRecord> TopApps { get; set; } = new();
     public List<KeyCountRecord> KeyCounts { get; set; } = new();
     public List<ShortcutCountRecord> ShortcutCounts { get; set; } = new();
+    public List<UnlockedAchievementRecord> UnlockedAchievements { get; set; } = new();
 }

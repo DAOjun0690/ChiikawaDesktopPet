@@ -390,6 +390,10 @@ public partial class App : Application
     private AboutDialog? _aboutDialog;
     private StatsDashboardWindow? _statsDashboardWindow;
     private MorningGreetingWindow? _morningGreetingWindow;
+    private HiddenReminderWindow? _hiddenReminderWindow;
+    private DateTime? _hiddenSinceLocal;
+    private System.Windows.Threading.DispatcherTimer? _hiddenReminderTimer;
+    private readonly List<PetNoticeWindow> _activeNotices = new();
     private readonly WindowsStartupManager _startupManager = new();
     private MenuItem? _launchOnStartupItem;
     private MenuItem? _toggleStatsPauseItem;
@@ -613,6 +617,9 @@ public partial class App : Application
             _globalMouseHook,
             isBongoActivePredicate: () => _settings.Bongo.IsEnabled && _bongoWindow is { IsVisible: true });
         var statsOpenStatus = _activityCoordinator.Initialize();
+        _activityCoordinator.ReminderTriggered += OnHealthReminderTriggered;
+        _activityCoordinator.AchievementUnlocked += OnAchievementUnlocked;
+        _activityCoordinator.EveningWrapUpDue += OnEveningWrapUpDue;
         _bongoWindow = CreateBongoWindow();
         // ponytail: defer ShowBongo() & WH_MOUSE_LL hook installation until after character restore finishes to prevent OS-wide mouse freeze on startup
         ClickThroughManager.Instance.PauseHook();
@@ -1408,6 +1415,10 @@ public partial class App : Application
         _activityCoordinator?.EnterBossKeyPause();
         CloseStatsDashboardIfOpen();
         CloseMorningGreetingIfOpen();
+        CloseHiddenReminderIfOpen();
+        CloseActiveNoticesIfOpen();
+        _hiddenSinceLocal = DateTime.Now;
+        StartHiddenReminderTimer();
 
         if (_trayContextMenu != null && _unsealMenuItem != null && _unsealSeparator != null)
         {
@@ -1475,6 +1486,9 @@ public partial class App : Application
         ClickThroughManager.Instance.ResumeHook();
         InteractionCoordinator.Instance.ResumeScanning();
         StartZOrderWatchdog();
+        _hiddenSinceLocal = null;
+        StopHiddenReminderTimer();
+        CloseHiddenReminderIfOpen();
         _activityCoordinator?.ExitBossKeyPause();
     }
 
@@ -2248,6 +2262,9 @@ public partial class App : Application
         }
         _bongoWindow?.PauseForSystemSuspend();
         _activityCoordinator?.EnterSystemSuspend();
+        StopHiddenReminderTimer();
+        CloseHiddenReminderIfOpen();
+        CloseActiveNoticesIfOpen();
 
         StopZOrderWatchdog();
         ClickThroughManager.Instance.PauseHook();
@@ -2294,6 +2311,11 @@ public partial class App : Application
                     ClickThroughManager.Instance.ResumeHook();
                     InteractionCoordinator.Instance.ResumeScanning();
                     StartZOrderWatchdog();
+                }
+                else
+                {
+                    StartHiddenReminderTimer();
+                    ScheduleHiddenReminderCheckAfterResume();
                 }
                 _activityCoordinator?.ExitSystemSuspend();
 
@@ -2456,7 +2478,10 @@ public partial class App : Application
         PrepareWindowsForShutdown();
 
         ClickThroughManager.Instance.PauseHook();
+        StopHiddenReminderTimer();
+        CloseHiddenReminderIfOpen();
         CloseMorningGreetingIfOpen();
+        CloseActiveNoticesIfOpen();
         CloseStatsDashboardIfOpen();
         _activityCoordinator?.Dispose();
         _activityCoordinator = null;
@@ -2597,7 +2622,10 @@ public partial class App : Application
             _bongoWindow = null;
         }
 
+        StopHiddenReminderTimer();
+        CloseHiddenReminderIfOpen();
         CloseMorningGreetingIfOpen();
+        CloseActiveNoticesIfOpen();
         CloseStatsDashboardIfOpen();
         _activityCoordinator?.Dispose();
         _activityCoordinator = null;
@@ -2718,10 +2746,121 @@ public partial class App : Application
         CloseMorningGreetingIfOpen();
 
         _activityCoordinator.Flush();
-        var summary = MorningGreetingBuilder.Build(_activityCoordinator.Repository, DateTime.Now);
+        bool includeHolidays = _settings.ActivityStats.HealthReminders.EnableHolidayEasterEggs;
+        var summary = MorningGreetingBuilder.Build(_activityCoordinator.Repository, DateTime.Now, includeHolidays);
         _morningGreetingWindow = new MorningGreetingWindow(summary, () => ShowStatsDashboard(initialTabIndex: 3));
         _morningGreetingWindow.Closed += (_, _) => _morningGreetingWindow = null;
         _morningGreetingWindow.Show();
+    }
+
+    private void OnHealthReminderTriggered(ReminderNotification reminder)
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(() => OnHealthReminderTriggered(reminder));
+            return;
+        }
+        if (_isShuttingDown || IsAllHidden || _isSystemSuspended || _activityCoordinator == null) return;
+
+        ShowPetNotice(offset => PetNoticeWindow.CreateForReminder(
+            reminder,
+            onSnooze: () => _activityCoordinator?.SnoozeReminder(reminder.Kind, reminder.ProcessName, minutes: 15),
+            onDismissToday: () => _activityCoordinator?.DismissReminderForToday(reminder.Kind, reminder.ProcessName),
+            verticalOffset: offset));
+
+        TryTriggerPetReaction(reminder.PetSpeakerId, $"{reminder.Title}\n{reminder.Message}", 7500, reminder.PreferredAnimation);
+    }
+
+    private void OnAchievementUnlocked(AchievementDefinition achievement)
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(() => OnAchievementUnlocked(achievement));
+            return;
+        }
+        if (_isShuttingDown || IsAllHidden || _isSystemSuspended || _activityCoordinator == null) return;
+
+        ShowPetNotice(offset => PetNoticeWindow.CreateForAchievement(
+            achievement,
+            onOpenAchievementsTab: () => ShowStatsDashboard(initialTabIndex: 4),
+            verticalOffset: offset));
+
+        TryTriggerPetReaction(achievement.SpeakerId, $"{achievement.BadgeEmoji} 成就解鎖：{achievement.Title}\n{achievement.UnlockMessage}", 7500, achievement.PreferredAnimation);
+    }
+
+    private void OnEveningWrapUpDue()
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(OnEveningWrapUpDue);
+            return;
+        }
+        if (_isShuttingDown || IsAllHidden || _isSystemSuspended || _activityCoordinator == null) return;
+
+        EveningWrapUpBuilder.MarkShownToday(_settings.ActivityStats.HealthReminders, DateOnly.FromDateTime(DateTime.Today));
+        SaveSettingsSafe();
+        ShowEveningWrapUpCard();
+    }
+
+    private void ShowEveningWrapUpCard()
+    {
+        if (_activityCoordinator == null || _isShuttingDown || IsAllHidden || _isSystemSuspended) return;
+
+        _activityCoordinator.Flush();
+        var summary = EveningWrapUpBuilder.Build(
+            _activityCoordinator.Repository,
+            DateTime.Now,
+            includeHolidays: _settings.ActivityStats.HealthReminders.EnableHolidayEasterEggs,
+            newlyUnlockedCount: _activityCoordinator.NewlyUnlockedTodayCount);
+
+        ShowPetNotice(offset => PetNoticeWindow.CreateForEveningWrapUp(
+            summary,
+            onOpenReportTab: () => ShowStatsDashboard(initialTabIndex: 3),
+            verticalOffset: offset));
+
+        TryTriggerPetReaction(summary.PetSpeakerId, $"{summary.Title}\n{summary.PetMessage}", 8000, "wave");
+    }
+
+    private void ShowPetNotice(Func<double, PetNoticeWindow> factory)
+    {
+        // Cap simultaneous notices at 3 so they never stack past the screen height
+        while (_activeNotices.Count >= 3)
+        {
+            var oldest = _activeNotices[0];
+            _activeNotices.RemoveAt(0);
+            try { oldest.Close(); } catch { }
+        }
+
+        double offset = _activeNotices.Count * 165.0;
+        var win = factory(offset);
+        _activeNotices.Add(win);
+        win.Closed += (_, _) => _activeNotices.Remove(win);
+        win.Show();
+    }
+
+    private void CloseActiveNoticesIfOpen()
+    {
+        if (_activeNotices.Count == 0) return;
+        foreach (var win in _activeNotices.ToList())
+        {
+            try { win.Close(); } catch { }
+        }
+        _activeNotices.Clear();
+    }
+
+    private void TryTriggerPetReaction(string speakerId, string message, int durationMs, string? preferredAnimation)
+    {
+        if (_isShuttingDown || IsAllHidden || _isSystemSuspended) return;
+        if (!_settings.ActivityStats.HealthReminders.EnablePetReactions) return;
+
+        var candidates = _instances.Values
+            .Where(i => !i.Window.IsShuttingDown && !i.Window.IsPetHidden && !i.Window.IsInteracting && !i.Window.AlwaysShowBubble)
+            .ToList();
+        if (candidates.Count == 0) return;
+
+        var target = candidates.FirstOrDefault(i => string.Equals(i.CharacterKey, speakerId, StringComparison.OrdinalIgnoreCase))
+            ?? candidates[0];
+        target.Window.TryShowReaction(message, durationMs, preferredAnimation);
     }
 
     private void CloseMorningGreetingIfOpen()
@@ -2736,6 +2875,90 @@ public partial class App : Application
             // Ignore close errors during Boss Key or shutdown
         }
         _morningGreetingWindow = null;
+    }
+
+    private void StartHiddenReminderTimer()
+    {
+        if (_isShuttingDown || _isSystemSuspended || !IsAllHidden) return;
+        if (_hiddenReminderTimer == null)
+        {
+            _hiddenReminderTimer = new System.Windows.Threading.DispatcherTimer(
+                TimeSpan.FromMinutes(1),
+                System.Windows.Threading.DispatcherPriority.Background,
+                (_, _) => EvaluateHiddenReminder(),
+                Dispatcher);
+        }
+        _hiddenReminderTimer.Start();
+    }
+
+    private void StopHiddenReminderTimer()
+    {
+        _hiddenReminderTimer?.Stop();
+    }
+
+    private void ScheduleHiddenReminderCheckAfterResume()
+    {
+        var delayTimer = new System.Windows.Threading.DispatcherTimer(
+            TimeSpan.FromMilliseconds(1500),
+            System.Windows.Threading.DispatcherPriority.Background,
+            (s, _) =>
+            {
+                if (s is System.Windows.Threading.DispatcherTimer t) t.Stop();
+                EvaluateHiddenReminder();
+            },
+            Dispatcher);
+        delayTimer.Start();
+    }
+
+    private void EvaluateHiddenReminder()
+    {
+        if (_isShuttingDown || _isSystemSuspended || !IsAllHidden) return;
+        DateTime now = DateTime.Now;
+        if (!HiddenReminderPolicy.ShouldRemind(_settings.ActivityStats, IsAllHidden, _hiddenSinceLocal, now))
+        {
+            return;
+        }
+
+        var probe = new Win32SystemActivityProbe();
+        if (probe.IsFullscreenActive())
+        {
+            return;
+        }
+
+        HiddenReminderPolicy.MarkRemindedToday(_settings.ActivityStats, DateOnly.FromDateTime(now));
+        SaveSettingsSafe();
+
+        TimeSpan elapsed = _hiddenSinceLocal.HasValue ? now - _hiddenSinceLocal.Value : TimeSpan.FromMinutes(_settings.ActivityStats.HiddenReminderDelayMinutes);
+        ShowHiddenReminderCard(elapsed);
+    }
+
+    private void ShowHiddenReminderCard(TimeSpan hiddenDuration)
+    {
+        if (_isShuttingDown) return;
+        CloseHiddenReminderIfOpen();
+
+        _hiddenReminderWindow = new HiddenReminderWindow(hiddenDuration, () => UnhideAllCharacters());
+        _hiddenReminderWindow.Closed += (_, _) => _hiddenReminderWindow = null;
+        _hiddenReminderWindow.Show();
+    }
+
+    private void PreviewHiddenReminderCard()
+    {
+        ShowHiddenReminderCard(TimeSpan.FromMinutes(_settings.ActivityStats.HiddenReminderDelayMinutes));
+    }
+
+    private void CloseHiddenReminderIfOpen()
+    {
+        if (_hiddenReminderWindow == null) return;
+        try
+        {
+            _hiddenReminderWindow.Close();
+        }
+        catch
+        {
+            // Ignore close errors during Boss Key, suspend, or shutdown
+        }
+        _hiddenReminderWindow = null;
     }
 
     private void ShowStatsDashboard(int? initialTabIndex = null)
@@ -2766,7 +2989,9 @@ public partial class App : Application
             () => SaveSettingsSafe(),
             getStartupEnabled: () => _startupManager.IsEnabled(),
             setStartupEnabled: SetLaunchOnWindowsStartup,
-            previewMorningGreeting: ShowMorningGreetingCard);
+            previewMorningGreeting: ShowMorningGreetingCard,
+            previewEveningWrapUp: ShowEveningWrapUpCard,
+            previewHiddenReminder: PreviewHiddenReminderCard);
         if (initialTabIndex.HasValue)
         {
             _statsDashboardWindow.SelectTab(initialTabIndex.Value);

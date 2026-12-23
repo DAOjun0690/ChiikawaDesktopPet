@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using ChiikawaDesktopPet.Core.Stats;
@@ -130,6 +131,12 @@ public sealed class ReportShareCardControl : Border
             $"約繞了書桌 {deskLaps:0.1} 圈");
 
         root.Children.Add(kpiGrid);
+
+        // 2b. Yearly Highlights & 12-Month Trend (Yearly report only)
+        if (report.PeriodKind == ReportPeriodKind.Yearly)
+        {
+            root.Children.Add(BuildYearlyHighlightsSection(report));
+        }
 
         // 3. Top Apps + Top Shortcuts two columns
         var bottomGrid = new Grid { Margin = new Thickness(0, 0, 0, 14) };
@@ -352,6 +359,90 @@ public sealed class ReportShareCardControl : Border
         barBg.Child = barGrid;
         sp.Children.Add(barBg);
 
+        return sp;
+    }
+
+    private static UIElement BuildYearlyHighlightsSection(ActivityReport report)
+    {
+        var section = CreateSectionCard("年度足跡與月度趨勢");
+        section.Margin = new Thickness(0, 0, 0, 14);
+        var panel = (StackPanel)section.Child;
+
+        var strip = new UniformGrid { Columns = 3, Margin = new Thickness(0, 0, 0, 10) };
+        string mostActiveLabel = report.MostActiveDate.HasValue
+            ? $"{report.MostActiveDate.Value:MM/dd}（{ActivityReportBuilder.FormatDuration(report.MostActiveDateSeconds)}）"
+            : "尚無紀錄";
+
+        strip.Children.Add(CreateMiniHighlight("活躍天數", $"{report.ActiveDays} 天"));
+        strip.Children.Add(CreateMiniHighlight("最長連續活躍", $"{report.LongestStreakDays} 天"));
+        strip.Children.Add(CreateMiniHighlight("最忙碌的一天", mostActiveLabel));
+        panel.Children.Add(strip);
+
+        if (report.MonthlyBreakdown is { Count: 12 })
+        {
+            long maxMonthSec = Math.Max(1, report.MonthlyBreakdown.Max(m => m.ActiveSeconds));
+            var barsGrid = new UniformGrid { Columns = 12, Height = 72, VerticalAlignment = VerticalAlignment.Bottom };
+
+            foreach (var m in report.MonthlyBreakdown)
+            {
+                var col = new Grid();
+                col.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+                col.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+                double ratio = m.ActiveSeconds > 0
+                    ? Math.Clamp((double)m.ActiveSeconds / maxMonthSec, 0.1, 1.0)
+                    : 0.04;
+                var bar = new Border
+                {
+                    Width = 18,
+                    Height = Math.Max(3, 48 * ratio),
+                    VerticalAlignment = VerticalAlignment.Bottom,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    CornerRadius = new CornerRadius(3, 3, 0, 0),
+                    Background = m.ActiveSeconds > 0
+                        ? new SolidColorBrush(Color.FromRgb(0xF2, 0x99, 0x5A))
+                        : new SolidColorBrush(Color.FromRgb(0xEE, 0xE6, 0xDB))
+                };
+                Grid.SetRow(bar, 0);
+                col.Children.Add(bar);
+
+                var label = new TextBlock
+                {
+                    Text = $"{m.Month}月",
+                    FontSize = 9.5,
+                    Foreground = new SolidColorBrush(Color.FromRgb(0x8C, 0x77, 0x62)),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    Margin = new Thickness(0, 3, 0, 0)
+                };
+                Grid.SetRow(label, 1);
+                col.Children.Add(label);
+
+                barsGrid.Children.Add(col);
+            }
+
+            panel.Children.Add(barsGrid);
+        }
+
+        return section;
+    }
+
+    private static UIElement CreateMiniHighlight(string label, string value)
+    {
+        var sp = new StackPanel { Margin = new Thickness(0, 0, 8, 0) };
+        sp.Children.Add(new TextBlock
+        {
+            Text = label,
+            FontSize = 10.5,
+            Foreground = new SolidColorBrush(Color.FromRgb(0x8C, 0x77, 0x62))
+        });
+        sp.Children.Add(new TextBlock
+        {
+            Text = value,
+            FontSize = 13,
+            FontWeight = FontWeights.Bold,
+            Foreground = new SolidColorBrush(Color.FromRgb(0xB8, 0x52, 0x26)),
+            TextTrimming = TextTrimming.CharacterEllipsis
+        });
         return sp;
     }
 

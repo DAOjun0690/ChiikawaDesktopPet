@@ -23,6 +23,8 @@ public partial class StatsDashboardWindow : Window
     private readonly Func<bool>? _getStartupEnabled;
     private readonly Func<bool, bool>? _setStartupEnabled;
     private readonly Action? _previewMorningGreeting;
+    private readonly Action? _previewEveningWrapUp;
+    private readonly Action? _previewHiddenReminder;
 
     private DateOnly _reportAnchorDate = DateOnly.FromDateTime(DateTime.Today);
     private ActivityReport? _currentReport;
@@ -33,13 +35,17 @@ public partial class StatsDashboardWindow : Window
         Action saveSettingsCallback,
         Func<bool>? getStartupEnabled = null,
         Func<bool, bool>? setStartupEnabled = null,
-        Action? previewMorningGreeting = null)
+        Action? previewMorningGreeting = null,
+        Action? previewEveningWrapUp = null,
+        Action? previewHiddenReminder = null)
     {
         _coordinator = coordinator ?? throw new ArgumentNullException(nameof(coordinator));
         _saveSettingsCallback = saveSettingsCallback ?? throw new ArgumentNullException(nameof(saveSettingsCallback));
         _getStartupEnabled = getStartupEnabled;
         _setStartupEnabled = setStartupEnabled;
         _previewMorningGreeting = previewMorningGreeting;
+        _previewEveningWrapUp = previewEveningWrapUp;
+        _previewHiddenReminder = previewHiddenReminder;
 
         InitializeComponent();
 
@@ -89,6 +95,7 @@ public partial class StatsDashboardWindow : Window
         RefreshScreenTimeTab();
         RefreshInputStatsTab();
         RefreshReportTab();
+        RefreshAchievementsTab();
     }
 
     private void UpdateTrackingStatusUi()
@@ -190,11 +197,111 @@ public partial class StatsDashboardWindow : Window
         {
             1 => ReportPeriodKind.Weekly,
             2 => ReportPeriodKind.Monthly,
+            3 => ReportPeriodKind.Yearly,
             _ => ReportPeriodKind.Daily
         };
 
         _currentReport = ActivityReportBuilder.Build(_coordinator.Repository, kind, _reportAnchorDate);
         ReportPreviewCard.BindReport(_currentReport);
+    }
+
+    private void RefreshAchievementsTab()
+    {
+        DateOnly today = DateOnly.FromDateTime(DateTime.Today);
+        var totals = _coordinator.Repository.GetLifetimeTotals(today);
+        var unlockedList = _coordinator.Repository.GetUnlockedAchievements();
+        var unlockedById = unlockedList.ToDictionary(u => u.AchievementId, u => u.UnlockedAtUtc, StringComparer.Ordinal);
+
+        AchUnlockedCountText.Text = $"{unlockedById.Count} / {AchievementCatalog.All.Count}";
+        AchLifetimeKeysText.Text = $"{totals.TotalKeyPresses:N0}";
+        AchStreakText.Text = $"{totals.CurrentStreakDays} / {totals.LongestStreakDays} 天";
+        AchMouseDistanceText.Text = ActivityReportBuilder.FormatDistance(totals.TotalMouseDistanceMeters);
+
+        AchievementsWrapPanel.Children.Clear();
+        foreach (var def in AchievementCatalog.All)
+        {
+            bool unlocked = unlockedById.TryGetValue(def.Id, out string? unlockedAtUtc);
+            var (ratio, progressText) = AchievementCatalog.ComputeProgress(def, totals, unlocked);
+
+            var card = new Border
+            {
+                Width = 272,
+                Margin = new Thickness(0, 0, 12, 12),
+                Padding = new Thickness(14, 12, 14, 12),
+                CornerRadius = new CornerRadius(12),
+                BorderThickness = new Thickness(1.2),
+                Background = unlocked
+                    ? new SolidColorBrush(Color.FromRgb(0xFF, 0xFB, 0xEB))
+                    : Brushes.White,
+                BorderBrush = unlocked
+                    ? new SolidColorBrush(Color.FromRgb(0xEB, 0xC1, 0x5E))
+                    : new SolidColorBrush(Color.FromRgb(0xEF, 0xE4, 0xD6))
+            };
+
+            var stack = new StackPanel();
+            var header = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
+            header.Children.Add(new TextBlock
+            {
+                Text = def.BadgeEmoji,
+                FontSize = 20,
+                Opacity = unlocked ? 1.0 : 0.45,
+                Margin = new Thickness(0, 0, 8, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            });
+
+            var titleStack = new StackPanel();
+            titleStack.Children.Add(new TextBlock
+            {
+                Text = def.Title,
+                FontSize = 13.5,
+                FontWeight = FontWeights.Bold,
+                Foreground = new SolidColorBrush(unlocked ? Color.FromRgb(0x8C, 0x56, 0x0A) : Color.FromRgb(0x5E, 0x49, 0x38))
+            });
+            titleStack.Children.Add(new TextBlock
+            {
+                Text = def.Description,
+                FontSize = 11,
+                Foreground = new SolidColorBrush(Color.FromRgb(0x8C, 0x77, 0x62))
+            });
+            header.Children.Add(titleStack);
+            stack.Children.Add(header);
+
+            var barBg = new Border
+            {
+                Height = 6,
+                CornerRadius = new CornerRadius(3),
+                Background = new SolidColorBrush(Color.FromRgb(0xF0, 0xE8, 0xDC)),
+                Margin = new Thickness(0, 10, 0, 4)
+            };
+            var barGrid = new Grid();
+            double safeRatio = Math.Clamp(ratio, unlocked ? 1.0 : 0.02, 1.0);
+            barGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(safeRatio, GridUnitType.Star) });
+            barGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0.001, 1.0 - safeRatio), GridUnitType.Star) });
+            var fill = new Border
+            {
+                CornerRadius = new CornerRadius(3),
+                Background = new SolidColorBrush(unlocked ? Color.FromRgb(0xE8, 0xA8, 0x32) : Color.FromRgb(0xD8, 0xC6, 0xB2))
+            };
+            Grid.SetColumn(fill, 0);
+            barGrid.Children.Add(fill);
+            barBg.Child = barGrid;
+            stack.Children.Add(barBg);
+
+            string footerText = progressText;
+            if (unlocked && DateTime.TryParse(unlockedAtUtc, out var dt))
+            {
+                footerText = $"已解鎖 · {dt.ToLocalTime():yyyy/MM/dd}";
+            }
+            stack.Children.Add(new TextBlock
+            {
+                Text = footerText,
+                FontSize = 10.5,
+                Foreground = new SolidColorBrush(unlocked ? Color.FromRgb(0xB3, 0x74, 0x0B) : Color.FromRgb(0x9A, 0x86, 0x72))
+            });
+
+            card.Child = stack;
+            AchievementsWrapPanel.Children.Add(card);
+        }
     }
 
     private static (DateOnly Start, DateOnly End) ResolveSelectedRange(int index, DateOnly today) => index switch
@@ -397,26 +504,58 @@ public partial class StatsDashboardWindow : Window
     private void LoadSettingsControls()
     {
         var s = _coordinator.Settings;
+        var r = s.HealthReminders;
         LaunchOnStartupCheck.IsChecked = _getStartupEnabled?.Invoke() ?? false;
         LaunchOnStartupCheck.IsEnabled = _setStartupEnabled != null;
         EnableMorningGreetingCheck.IsChecked = s.EnableMorningGreeting;
+        EnableHiddenReminderCheck.IsChecked = s.EnableHiddenReminder;
+        EnableEveningWrapUpCheck.IsChecked = r.EnableEveningWrapUp;
+        EnableHolidayEasterEggsCheck.IsChecked = r.EnableHolidayEasterEggs;
+        EnableAchievementsCheck.IsChecked = r.EnableAchievements;
+        EnablePetReactionsCheck.IsChecked = r.EnablePetReactions;
+        SuppressRemindersFullscreenCheck.IsChecked = r.SuppressInFullscreen;
+        EnableSedentaryCheck.IsChecked = r.EnableSedentaryReminder;
+        EnableEyeCareCheck.IsChecked = r.EnableEyeCareReminder;
+        EnableLateNightCheck.IsChecked = r.EnableLateNightReminder;
         EnableTrackingCheck.IsChecked = s.IsEnabled;
         IgnoreFullscreenCheck.IsChecked = s.IgnoreIdleOnFullscreen;
         IgnoreAudioCheck.IsChecked = s.IgnoreIdleOnAudioPlayback;
 
-        int matchedIndex = 2; // 5 min default
-        for (int i = 0; i < IdleMinutesCombo.Items.Count; i++)
+        SelectComboByTag(IdleMinutesCombo, s.IdleThresholdSeconds, defaultIndex: 2);
+        SelectComboByTag(HiddenReminderStartHourCombo, s.HiddenReminderDayStartHour, defaultIndex: 2);
+        SelectComboByTag(HiddenReminderEndHourCombo, s.HiddenReminderDayEndHour, defaultIndex: 4);
+        SelectComboByTag(HiddenReminderDelayCombo, s.HiddenReminderDelayMinutes, defaultIndex: 2);
+        SelectComboByTag(EveningWrapUpHourCombo, r.EveningWrapUpHour, defaultIndex: 3);
+        SelectComboByTag(SedentaryMinutesCombo, r.SedentaryIntervalMinutes, defaultIndex: 2);
+        SelectComboByTag(EyeCareMinutesCombo, r.EyeCareIntervalMinutes, defaultIndex: 0);
+        SelectComboByTag(LateNightHourCombo, r.LateNightStartHour, defaultIndex: 2);
+
+        RefreshExcludedAppsList();
+        RefreshAppQuotasList();
+    }
+
+    private static void SelectComboByTag(System.Windows.Controls.ComboBox combo, int targetValue, int defaultIndex)
+    {
+        int matchedIndex = defaultIndex;
+        for (int i = 0; i < combo.Items.Count; i++)
         {
-            if (IdleMinutesCombo.Items[i] is ComboBoxItem item &&
-                int.TryParse(item.Tag?.ToString(), out int sec) &&
-                sec == s.IdleThresholdSeconds)
+            if (combo.Items[i] is ComboBoxItem item &&
+                int.TryParse(item.Tag?.ToString(), out int val) &&
+                val == targetValue)
             {
                 matchedIndex = i;
                 break;
             }
         }
-        IdleMinutesCombo.SelectedIndex = matchedIndex;
-        RefreshExcludedAppsList();
+        combo.SelectedIndex = matchedIndex;
+    }
+
+    private void RefreshAppQuotasList()
+    {
+        AppQuotasList.ItemsSource = null;
+        AppQuotasList.ItemsSource = _coordinator.Settings.HealthReminders.AppDailyQuotas
+            .Select(q => $"{q.ProcessName}  —  每日 {q.DailyLimitMinutes} 分鐘")
+            .ToList();
     }
 
     private void RefreshExcludedAppsList()
@@ -458,6 +597,7 @@ public partial class StatsDashboardWindow : Window
         {
             1 => _reportAnchorDate.AddDays(-7),
             2 => _reportAnchorDate.AddMonths(-1),
+            3 => _reportAnchorDate.AddYears(-1),
             _ => _reportAnchorDate.AddDays(-1)
         };
         RefreshReportTab();
@@ -475,6 +615,7 @@ public partial class StatsDashboardWindow : Window
         {
             1 => _reportAnchorDate.AddDays(7),
             2 => _reportAnchorDate.AddMonths(1),
+            3 => _reportAnchorDate.AddYears(1),
             _ => _reportAnchorDate.AddDays(1)
         };
         DateOnly today = DateOnly.FromDateTime(DateTime.Today);
@@ -486,11 +627,15 @@ public partial class StatsDashboardWindow : Window
     {
         if (_currentReport == null) return;
 
+        string defaultFileName = _currentReport.PeriodKind == ReportPeriodKind.Yearly
+            ? $"chiikawa_report_{_currentReport.StartDate:yyyy}_yearly.png"
+            : $"chiikawa_report_{_currentReport.StartDate:yyyyMMdd}.png";
+
         var dialog = new SaveFileDialog
         {
             Title = "匯出活動報告 PNG 分享卡",
             Filter = "PNG 圖片 (*.png)|*.png",
-            FileName = $"chiikawa_report_{_currentReport.StartDate:yyyyMMdd}.png"
+            FileName = defaultFileName
         };
 
         if (dialog.ShowDialog(this) != true) return;
@@ -511,12 +656,108 @@ public partial class StatsDashboardWindow : Window
     {
         if (_isInitializingControls) return;
 
+        var r = _coordinator.Settings.HealthReminders;
         _coordinator.SetEnabled(EnableTrackingCheck.IsChecked == true);
         _coordinator.Settings.EnableMorningGreeting = EnableMorningGreetingCheck.IsChecked == true;
         _coordinator.Settings.IgnoreIdleOnFullscreen = IgnoreFullscreenCheck.IsChecked == true;
         _coordinator.Settings.IgnoreIdleOnAudioPlayback = IgnoreAudioCheck.IsChecked == true;
+        r.EnableEveningWrapUp = EnableEveningWrapUpCheck.IsChecked == true;
+        r.EnableHolidayEasterEggs = EnableHolidayEasterEggsCheck.IsChecked == true;
+        r.EnableAchievements = EnableAchievementsCheck.IsChecked == true;
+        r.EnablePetReactions = EnablePetReactionsCheck.IsChecked == true;
+        r.SuppressInFullscreen = SuppressRemindersFullscreenCheck.IsChecked == true;
+        r.EnableSedentaryReminder = EnableSedentaryCheck.IsChecked == true;
+        r.EnableEyeCareReminder = EnableEyeCareCheck.IsChecked == true;
+        r.EnableLateNightReminder = EnableLateNightCheck.IsChecked == true;
+        _coordinator.Settings.EnableHiddenReminder = EnableHiddenReminderCheck.IsChecked == true;
         _saveSettingsCallback();
         UpdateTrackingStatusUi();
+    }
+
+    private void OnHiddenReminderNumericChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isInitializingControls) return;
+        var s = _coordinator.Settings;
+
+        if (HiddenReminderStartHourCombo.SelectedItem is ComboBoxItem startItem && int.TryParse(startItem.Tag?.ToString(), out int startHour))
+        {
+            s.HiddenReminderDayStartHour = startHour;
+        }
+        if (HiddenReminderEndHourCombo.SelectedItem is ComboBoxItem endItem && int.TryParse(endItem.Tag?.ToString(), out int endHour))
+        {
+            s.HiddenReminderDayEndHour = endHour;
+        }
+        if (HiddenReminderDelayCombo.SelectedItem is ComboBoxItem delayItem && int.TryParse(delayItem.Tag?.ToString(), out int delayMin))
+        {
+            s.HiddenReminderDelayMinutes = delayMin;
+        }
+        _saveSettingsCallback();
+    }
+
+    private void OnPreviewHiddenReminderClick(object sender, RoutedEventArgs e)
+    {
+        _previewHiddenReminder?.Invoke();
+    }
+
+    private void OnReminderNumericChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isInitializingControls) return;
+        var r = _coordinator.Settings.HealthReminders;
+
+        if (EveningWrapUpHourCombo.SelectedItem is ComboBoxItem wrapItem && int.TryParse(wrapItem.Tag?.ToString(), out int wrapHour))
+        {
+            r.EveningWrapUpHour = wrapHour;
+        }
+        if (SedentaryMinutesCombo.SelectedItem is ComboBoxItem sedItem && int.TryParse(sedItem.Tag?.ToString(), out int sedMin))
+        {
+            r.SedentaryIntervalMinutes = sedMin;
+        }
+        if (EyeCareMinutesCombo.SelectedItem is ComboBoxItem eyeItem && int.TryParse(eyeItem.Tag?.ToString(), out int eyeMin))
+        {
+            r.EyeCareIntervalMinutes = eyeMin;
+        }
+        if (LateNightHourCombo.SelectedItem is ComboBoxItem nightItem && int.TryParse(nightItem.Tag?.ToString(), out int nightHour))
+        {
+            r.LateNightStartHour = nightHour;
+        }
+        _saveSettingsCallback();
+    }
+
+    private void OnAddQuotaClick(object sender, RoutedEventArgs e)
+    {
+        string input = QuotaAppInput.Text?.Trim() ?? string.Empty;
+        if (string.IsNullOrEmpty(input)) return;
+
+        int minutes = 60;
+        if (QuotaMinutesCombo.SelectedItem is ComboBoxItem item && int.TryParse(item.Tag?.ToString(), out int parsed))
+        {
+            minutes = parsed;
+        }
+
+        if (_coordinator.Settings.HealthReminders.SetAppQuota(input, minutes))
+        {
+            QuotaAppInput.Clear();
+            RefreshAppQuotasList();
+            _saveSettingsCallback();
+        }
+    }
+
+    private void OnRemoveQuotaClick(object sender, RoutedEventArgs e)
+    {
+        int idx = AppQuotasList.SelectedIndex;
+        var list = _coordinator.Settings.HealthReminders.AppDailyQuotas;
+        if (idx < 0 || idx >= list.Count) return;
+
+        if (_coordinator.Settings.HealthReminders.RemoveAppQuota(list[idx].ProcessName))
+        {
+            RefreshAppQuotasList();
+            _saveSettingsCallback();
+        }
+    }
+
+    private void OnPreviewEveningWrapUpClick(object sender, RoutedEventArgs e)
+    {
+        _previewEveningWrapUp?.Invoke();
     }
 
     private void OnLaunchOnStartupClick(object sender, RoutedEventArgs e)
@@ -607,11 +848,10 @@ public partial class StatsDashboardWindow : Window
 
         if (result != MessageBoxResult.Yes) return;
 
-        _coordinator.Flush();
-        if (_coordinator.Repository.ClearAllData())
+        if (_coordinator.ClearAllStatsData())
         {
             RefreshAllViews();
-            MessageBox.Show("已清除所有統計紀錄。", "完成", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show("已清除所有統計紀錄與成就進度。", "完成", MessageBoxButton.OK, MessageBoxImage.Information);
         }
     }
 }

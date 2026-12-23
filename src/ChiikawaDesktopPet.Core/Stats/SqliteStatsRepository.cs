@@ -10,7 +10,7 @@ namespace ChiikawaDesktopPet.Core.Stats;
 
 public sealed class SqliteStatsRepository : IDisposable
 {
-    private const int CurrentSchemaVersion = 1;
+    private const int CurrentSchemaVersion = 2;
     private const int SqliteBusy = 5;
     private const int SqliteLocked = 6;
     private const int SqliteIoErr = 10;
@@ -447,6 +447,152 @@ public sealed class SqliteStatsRepository : IDisposable
         }
     }
 
+    public List<UnlockedAchievementRecord> GetUnlockedAchievements()
+    {
+        lock (_dbLock)
+        {
+            var result = new List<UnlockedAchievementRecord>();
+            if (_connection == null) return result;
+
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = """
+                SELECT achievement_id, unlocked_at_utc
+                FROM unlocked_achievements
+                ORDER BY unlocked_at_utc ASC;
+                """;
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                result.Add(new UnlockedAchievementRecord(reader.GetString(0), reader.GetString(1)));
+            }
+            return result;
+        }
+    }
+
+    public HashSet<string> GetUnlockedAchievementIds()
+    {
+        lock (_dbLock)
+        {
+            var set = new HashSet<string>(StringComparer.Ordinal);
+            if (_connection == null) return set;
+
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT achievement_id FROM unlocked_achievements;";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                set.Add(reader.GetString(0));
+            }
+            return set;
+        }
+    }
+
+    public bool TryUnlockAchievement(string achievementId, DateTime utcNow)
+    {
+        if (string.IsNullOrWhiteSpace(achievementId)) return false;
+
+        lock (_dbLock)
+        {
+            if (!IsReady || _connection == null) return false;
+
+            try
+            {
+                using var cmd = _connection.CreateCommand();
+                cmd.CommandText = """
+                    INSERT OR IGNORE INTO unlocked_achievements (achievement_id, unlocked_at_utc)
+                    VALUES ($id, $ts);
+                    """;
+                cmd.Parameters.AddWithValue("$id", achievementId);
+                cmd.Parameters.AddWithValue("$ts", utcNow.ToUniversalTime().ToString("O"));
+                return cmd.ExecuteNonQuery() > 0;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+    }
+
+    public StatsLifetimeTotals GetLifetimeTotals(DateOnly today)
+    {
+        lock (_dbLock)
+        {
+            if (_connection == null)
+            {
+                return new StatsLifetimeTotals(0, 0, 0, 0, 0, 0, 0, 0, false);
+            }
+
+            long activeSec = 0, keys = 0, clicks = 0, wheels = 0;
+            double distM = 0;
+            using (var cmd = _connection.CreateCommand())
+            {
+                cmd.CommandText = """
+                    SELECT
+                        COALESCE(SUM(active_seconds), 0),
+                        COALESCE(SUM(key_presses), 0),
+                        COALESCE(SUM(left_clicks + right_clicks + middle_clicks + other_clicks), 0),
+                        COALESCE(SUM(wheel_scrolls), 0),
+                        COALESCE(SUM(mouse_distance_m), 0)
+                    FROM daily_summary;
+                    """;
+                using var reader = cmd.ExecuteReader();
+                if (reader.Read())
+                {
+                    activeSec = reader.GetInt64(0);
+                    keys = reader.GetInt64(1);
+                    clicks = reader.GetInt64(2);
+                    wheels = reader.GetInt64(3);
+                    distM = reader.GetDouble(4);
+                }
+            }
+
+            var activeDates = new List<DateOnly>();
+            using (var cmd = _connection.CreateCommand())
+            {
+                cmd.CommandText = """
+                    SELECT date
+                    FROM daily_summary
+                    WHERE active_seconds > 0 OR key_presses > 0 OR (left_clicks + right_clicks + middle_clicks + other_clicks) > 0
+                    ORDER BY date ASC;
+                    """;
+                using var reader = cmd.ExecuteReader();
+                while (reader.Read())
+                {
+                    if (DateOnly.TryParseExact(reader.GetString(0), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d))
+                    {
+                        activeDates.Add(d);
+                    }
+                }
+            }
+
+            bool hasLateNight = false;
+            using (var cmd = _connection.CreateCommand())
+            {
+                cmd.CommandText = """
+                    SELECT EXISTS(
+                        SELECT 1 FROM hourly_activity
+                        WHERE hour >= 1 AND hour <= 4 AND (active_seconds > 0 OR key_presses > 0 OR mouse_clicks > 0)
+                    );
+                    """;
+                hasLateNight = Convert.ToInt64(cmd.ExecuteScalar()) == 1;
+            }
+
+            int currentStreak = ActivityReportBuilder.ComputeCurrentStreak(activeDates, today);
+            int longestStreak = ActivityReportBuilder.ComputeLongestStreak(activeDates);
+
+            return new StatsLifetimeTotals(
+                activeSec,
+                keys,
+                clicks,
+                wheels,
+                distM,
+                activeDates.Count,
+                currentStreak,
+                longestStreak,
+                hasLateNight);
+        }
+    }
+
     public bool ExportAllToJson(string outputPath)
     {
         lock (_dbLock)
@@ -462,7 +608,8 @@ public sealed class SqliteStatsRepository : IDisposable
                 DailySummaries = GetDailySummaries(minDate, maxDate),
                 TopApps = GetAppUsage(minDate, maxDate, limit: 200),
                 KeyCounts = GetKeyCounts(minDate, maxDate),
-                ShortcutCounts = GetShortcutCounts(minDate, maxDate, limit: 100)
+                ShortcutCounts = GetShortcutCounts(minDate, maxDate, limit: 100),
+                UnlockedAchievements = GetUnlockedAchievements()
             };
 
             string json = JsonSerializer.Serialize(bundle, new JsonSerializerOptions { WriteIndented = true });
@@ -488,6 +635,7 @@ public sealed class SqliteStatsRepository : IDisposable
                     DELETE FROM app_usage;
                     DELETE FROM key_counts;
                     DELETE FROM shortcut_counts;
+                    DELETE FROM unlocked_achievements;
                     """;
                 cmd.ExecuteNonQuery();
                 tx.Commit();
@@ -571,12 +719,17 @@ public sealed class SqliteStatsRepository : IDisposable
                         PRIMARY KEY (date, combo)
                     );
 
+                    CREATE TABLE IF NOT EXISTS unlocked_achievements (
+                        achievement_id TEXT PRIMARY KEY,
+                        unlocked_at_utc TEXT NOT NULL
+                    );
+
                     CREATE TABLE IF NOT EXISTS schema_meta (
                         key TEXT PRIMARY KEY,
                         value TEXT NOT NULL
                     );
 
-                    INSERT OR REPLACE INTO schema_meta (key, value) VALUES ('schema_version', '1');
+                    INSERT OR REPLACE INTO schema_meta (key, value) VALUES ('schema_version', '2');
                     """;
                 schema.ExecuteNonQuery();
             }

@@ -246,6 +246,7 @@
                                     <ComboBoxItem Content="日報"/>
                                     <ComboBoxItem Content="週報"/>
                                     <ComboBoxItem Content="月報"/>
+                                    <ComboBoxItem Content="年報"/>
                                 </ComboBox>
                                 <Button Content="◀ 上一期" Style="{StaticResource WarmButtonStyle}" Margin="0,0,6,0" Click="OnPrevPeriodClick"/>
                                 <Button Content="今天" Style="{StaticResource WarmButtonStyle}" Margin="0,0,6,0" Click="OnTodayPeriodClick"/>
@@ -260,16 +261,170 @@
                 </ScrollViewer>
             </TabItem>
 
-            <!-- Tab 5: Settings & Privacy -->
+            <!-- Tab 5: Achievements -->
+            <TabItem Header="  成就  " FontSize="13.5" FontWeight="SemiBold">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="4,10,4,4">
+                    <StackPanel>
+                        <Border Style="{StaticResource CardStyle}" Background="#FFFBF0" Margin="0,0,0,14">
+                            <UniformGrid Columns="4">
+                                <StackPanel HorizontalAlignment="Center">
+                                    <TextBlock Text="已解鎖成就" FontSize="12" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center"/>
+                                    <TextBlock x:Name="AchUnlockedCountText" Text="0 / 15" FontSize="20" FontWeight="Bold" Foreground="#B3740B" HorizontalAlignment="Center" Margin="0,3,0,0"/>
+                                </StackPanel>
+                                <StackPanel HorizontalAlignment="Center">
+                                    <TextBlock Text="累計敲擊" FontSize="12" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center"/>
+                                    <TextBlock x:Name="AchLifetimeKeysText" Text="0" FontSize="20" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" HorizontalAlignment="Center" Margin="0,3,0,0"/>
+                                </StackPanel>
+                                <StackPanel HorizontalAlignment="Center">
+                                    <TextBlock Text="目前 / 最長連續" FontSize="12" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center"/>
+                                    <TextBlock x:Name="AchStreakText" Text="0 / 0 天" FontSize="20" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" HorizontalAlignment="Center" Margin="0,3,0,0"/>
+                                </StackPanel>
+                                <StackPanel HorizontalAlignment="Center">
+                                    <TextBlock Text="滑鼠總里程" FontSize="12" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center"/>
+                                    <TextBlock x:Name="AchMouseDistanceText" Text="0.0 公尺" FontSize="20" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" HorizontalAlignment="Center" Margin="0,3,0,0"/>
+                                </StackPanel>
+                            </UniformGrid>
+                        </Border>
+
+                        <WrapPanel x:Name="AchievementsWrapPanel"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- Tab 6: Settings & Privacy -->
             <TabItem Header="  設定與隱私  " FontSize="13.5" FontWeight="SemiBold">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="4,10,4,4">
                     <StackPanel>
                         <Border Style="{StaticResource CardStyle}" Margin="0,0,0,14">
                             <StackPanel>
-                                <TextBlock Text="開機啟動與早安提醒" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,10"/>
+                                <TextBlock Text="開機啟動與早安／晚間卡片" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,10"/>
                                 <CheckBox x:Name="LaunchOnStartupCheck" Content="隨 Windows 登入自動啟動（於背景常駐統計與桌寵）" Margin="0,0,0,8" Click="OnLaunchOnStartupClick"/>
-                                <CheckBox x:Name="EnableMorningGreetingCheck" Content="每日首次啟動顯示早安回顧小卡（不搶焦點、自動淡出）" Margin="0,0,0,10" Click="OnSettingsChanged"/>
-                                <Button Content="立即預覽早安小卡" HorizontalAlignment="Left" Style="{StaticResource WarmButtonStyle}" Click="OnPreviewMorningGreetingClick"/>
+                                <CheckBox x:Name="EnableMorningGreetingCheck" Content="每日首次啟動顯示早安回顧小卡（不搶焦點、自動淡出）" Margin="0,0,0,8" Click="OnSettingsChanged"/>
+                                <CheckBox x:Name="EnableEveningWrapUpCheck" Content="晚間自動浮出收工小卡（每日有活動且超過指定時間時顯示一次）" Margin="0,0,0,8" Click="OnSettingsChanged"/>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,8">
+                                    <TextBlock Text="收工小卡時間：" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" Margin="0,0,8,0"/>
+                                    <ComboBox x:Name="EveningWrapUpHourCombo" Width="110" SelectionChanged="OnReminderNumericChanged">
+                                        <ComboBoxItem Content="18:00 後" Tag="18"/>
+                                        <ComboBoxItem Content="19:00 後" Tag="19"/>
+                                        <ComboBoxItem Content="20:00 後" Tag="20"/>
+                                        <ComboBoxItem Content="21:00 後" Tag="21"/>
+                                        <ComboBoxItem Content="22:00 後" Tag="22"/>
+                                        <ComboBoxItem Content="23:00 後" Tag="23"/>
+                                    </ComboBox>
+                                </StackPanel>
+                                <CheckBox x:Name="EnableHolidayEasterEggsCheck" Content="啟用節日彩蛋問候（春節、端午、中秋、聖誕、萬聖節等）" Margin="0,0,0,8" Click="OnSettingsChanged"/>
+                                <CheckBox x:Name="EnableAchievementsCheck" Content="啟用成就里程碑偵測與解鎖慶祝" Margin="0,0,0,8" Click="OnSettingsChanged"/>
+                                <CheckBox x:Name="EnablePetReactionsCheck" Content="提醒與成就達成時，讓場上桌寵同步跳出短暫氣泡與動畫（不覆蓋自訂對話）" Margin="0,0,0,10" Click="OnSettingsChanged"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Content="立即預覽早安小卡" HorizontalAlignment="Left" Style="{StaticResource WarmButtonStyle}" Margin="0,0,8,0" Click="OnPreviewMorningGreetingClick"/>
+                                    <Button Content="立即預覽收工小卡" HorizontalAlignment="Left" Style="{StaticResource WarmButtonStyle}" Click="OnPreviewEveningWrapUpClick"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource CardStyle}" Margin="0,0,0,14">
+                            <StackPanel>
+                                <TextBlock Text="一鍵隱藏白天提醒" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,10"/>
+                                <CheckBox x:Name="EnableHiddenReminderCheck" Content="一鍵隱藏超過指定時間後，於白天溫柔提醒（晚上不打擾、全螢幕自動略過）" Margin="0,0,0,10" Click="OnSettingsChanged"/>
+
+                                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,10">
+                                    <TextBlock Text="白天時段：" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" Margin="0,0,6,0"/>
+                                    <ComboBox x:Name="HiddenReminderStartHourCombo" Width="88" Margin="0,0,6,0" SelectionChanged="OnHiddenReminderNumericChanged">
+                                        <ComboBoxItem Content="06:00" Tag="6"/>
+                                        <ComboBoxItem Content="07:00" Tag="7"/>
+                                        <ComboBoxItem Content="08:00" Tag="8"/>
+                                        <ComboBoxItem Content="09:00" Tag="9"/>
+                                        <ComboBoxItem Content="10:00" Tag="10"/>
+                                        <ComboBoxItem Content="11:00" Tag="11"/>
+                                        <ComboBoxItem Content="12:00" Tag="12"/>
+                                    </ComboBox>
+                                    <TextBlock Text="至" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" Margin="0,0,6,0"/>
+                                    <ComboBox x:Name="HiddenReminderEndHourCombo" Width="88" Margin="0,0,16,0" SelectionChanged="OnHiddenReminderNumericChanged">
+                                        <ComboBoxItem Content="16:00" Tag="16"/>
+                                        <ComboBoxItem Content="17:00" Tag="17"/>
+                                        <ComboBoxItem Content="18:00" Tag="18"/>
+                                        <ComboBoxItem Content="19:00" Tag="19"/>
+                                        <ComboBoxItem Content="20:00" Tag="20"/>
+                                        <ComboBoxItem Content="21:00" Tag="21"/>
+                                        <ComboBoxItem Content="22:00" Tag="22"/>
+                                    </ComboBox>
+                                    <TextBlock Text="隱藏滿：" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" Margin="0,0,6,0"/>
+                                    <ComboBox x:Name="HiddenReminderDelayCombo" Width="98" SelectionChanged="OnHiddenReminderNumericChanged">
+                                        <ComboBoxItem Content="30 分鐘" Tag="30"/>
+                                        <ComboBoxItem Content="1 小時" Tag="60"/>
+                                        <ComboBoxItem Content="2 小時" Tag="120"/>
+                                        <ComboBoxItem Content="3 小時" Tag="180"/>
+                                        <ComboBoxItem Content="4 小時" Tag="240"/>
+                                    </ComboBox>
+                                </WrapPanel>
+
+                                <Button Content="立即預覽隱藏提醒" HorizontalAlignment="Left" Style="{StaticResource WarmButtonStyle}" Click="OnPreviewHiddenReminderClick"/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource CardStyle}" Margin="0,0,0,14">
+                            <StackPanel>
+                                <TextBlock Text="健康提醒（參照 Echo）" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,10"/>
+                                <CheckBox x:Name="SuppressRemindersFullscreenCheck" Content="全螢幕遊戲／簡報時自動免打擾（退出後才提醒）" Margin="0,0,0,10" Click="OnSettingsChanged"/>
+
+                                <DockPanel Margin="0,0,0,8">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                        <TextBlock Text="間隔：" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" Margin="0,0,6,0"/>
+                                        <ComboBox x:Name="SedentaryMinutesCombo" Width="105" SelectionChanged="OnReminderNumericChanged">
+                                            <ComboBoxItem Content="30 分鐘" Tag="30"/>
+                                            <ComboBoxItem Content="45 分鐘" Tag="45"/>
+                                            <ComboBoxItem Content="60 分鐘" Tag="60"/>
+                                            <ComboBoxItem Content="90 分鐘" Tag="90"/>
+                                            <ComboBoxItem Content="120 分鐘" Tag="120"/>
+                                        </ComboBox>
+                                    </StackPanel>
+                                    <CheckBox x:Name="EnableSedentaryCheck" Content="久坐提醒（提醒起身伸展、喝水）" VerticalAlignment="Center" Click="OnSettingsChanged"/>
+                                </DockPanel>
+
+                                <DockPanel Margin="0,0,0,8">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                        <TextBlock Text="間隔：" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" Margin="0,0,6,0"/>
+                                        <ComboBox x:Name="EyeCareMinutesCombo" Width="105" SelectionChanged="OnReminderNumericChanged">
+                                            <ComboBoxItem Content="20 分鐘" Tag="20"/>
+                                            <ComboBoxItem Content="30 分鐘" Tag="30"/>
+                                            <ComboBoxItem Content="45 分鐘" Tag="45"/>
+                                            <ComboBoxItem Content="60 分鐘" Tag="60"/>
+                                        </ComboBox>
+                                    </StackPanel>
+                                    <CheckBox x:Name="EnableEyeCareCheck" Content="20-20-20 護眼提醒（遠眺放鬆眼睛）" VerticalAlignment="Center" Click="OnSettingsChanged"/>
+                                </DockPanel>
+
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                        <TextBlock Text="開始：" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" Margin="0,0,6,0"/>
+                                        <ComboBox x:Name="LateNightHourCombo" Width="105" SelectionChanged="OnReminderNumericChanged">
+                                            <ComboBoxItem Content="21:00" Tag="21"/>
+                                            <ComboBoxItem Content="22:00" Tag="22"/>
+                                            <ComboBoxItem Content="23:00" Tag="23"/>
+                                        </ComboBox>
+                                    </StackPanel>
+                                    <CheckBox x:Name="EnableLateNightCheck" Content="深夜提醒（提醒早點休息）" VerticalAlignment="Center" Click="OnSettingsChanged"/>
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource CardStyle}" Margin="0,0,0,14">
+                            <StackPanel>
+                                <TextBlock Text="應用程式每日使用額度（達到時溫和提醒一次、不強制關閉程式）" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,8"/>
+                                <DockPanel Margin="0,0,0,8">
+                                    <Button DockPanel.Dock="Right" Content="新增／更新" Style="{StaticResource WarmButtonStyle}" Margin="8,0,0,0" Click="OnAddQuotaClick"/>
+                                    <ComboBox x:Name="QuotaMinutesCombo" DockPanel.Dock="Right" Width="105" Margin="8,0,0,0" SelectedIndex="1">
+                                        <ComboBoxItem Content="30 分鐘" Tag="30"/>
+                                        <ComboBoxItem Content="60 分鐘" Tag="60"/>
+                                        <ComboBoxItem Content="90 分鐘" Tag="90"/>
+                                        <ComboBoxItem Content="120 分鐘" Tag="120"/>
+                                        <ComboBoxItem Content="180 分鐘" Tag="180"/>
+                                        <ComboBoxItem Content="240 分鐘" Tag="240"/>
+                                    </ComboBox>
+                                    <TextBox x:Name="QuotaAppInput" Padding="8,5" VerticalContentAlignment="Center" ToolTip="輸入程式名稱，例如 chrome.exe"/>
+                                </DockPanel>
+                                <ListBox x:Name="AppQuotasList" Height="95" BorderBrush="#EFE4D6" Margin="0,0,0,8"/>
+                                <Button Content="移除選取額度" HorizontalAlignment="Left" Style="{StaticResource WarmButtonStyle}" Click="OnRemoveQuotaClick"/>
                             </StackPanel>
                         </Border>
 

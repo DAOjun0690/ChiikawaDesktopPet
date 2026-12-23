@@ -11,6 +11,9 @@ namespace ChiikawaDesktopPet.Core;
 [JsonSerializable(typeof(AppSettings))]
 [JsonSerializable(typeof(BongoConfig))]
 [JsonSerializable(typeof(ActivityStatsSettings))]
+[JsonSerializable(typeof(HealthReminderSettings))]
+[JsonSerializable(typeof(AppQuotaRule))]
+[JsonSerializable(typeof(List<AppQuotaRule>))]
 [JsonSerializable(typeof(BongoProfileState))]
 [JsonSerializable(typeof(BongoSkinManifest))]
 public sealed partial class ConfigJsonContext : JsonSerializerContext

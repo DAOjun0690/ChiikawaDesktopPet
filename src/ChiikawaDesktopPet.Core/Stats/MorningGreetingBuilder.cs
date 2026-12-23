@@ -17,7 +17,8 @@ public sealed record MorningGreetingSummary(
     string? YesterdayTopApp,
     string PetSpeakerId,
     string PetSpeakerName,
-    string PetMessage);
+    string PetMessage,
+    HolidayGreeting? Holiday = null);
 
 public static class MorningGreetingBuilder
 {
@@ -35,12 +36,16 @@ public static class MorningGreetingBuilder
         settings.LastMorningGreetingDate = FormatDate(today);
     }
 
-    public static MorningGreetingSummary Build(SqliteStatsRepository repository, DateTime localNow)
+    public static MorningGreetingSummary Build(
+        SqliteStatsRepository repository,
+        DateTime localNow,
+        bool includeHolidays = true)
     {
         ArgumentNullException.ThrowIfNull(repository);
 
         DateOnly today = DateOnly.FromDateTime(localNow);
         DateOnly yesterday = today.AddDays(-1);
+        HolidayGreeting? holiday = includeHolidays ? HolidayCatalog.GetHoliday(today) : null;
 
         var yesterdaySummary = repository.GetDailySummaries(yesterday, yesterday).FirstOrDefault();
         var yesterdayTopApp = repository.GetAppUsage(yesterday, yesterday, limit: 1).FirstOrDefault();
@@ -50,18 +55,22 @@ public static class MorningGreetingBuilder
         long clicks = yesterdaySummary?.TotalClicks ?? 0;
         bool hasData = activeSec > 0 || keys > 0 || clicks > 0;
 
-        string greetingTitle = localNow.Hour switch
-        {
-            >= 5 and < 12 => "早安！新的一天開始了",
-            >= 12 and < 18 => "午安！今天也一起加油",
-            _ => "晚安！歡迎回到電腦前"
-        };
+        string greetingTitle = holiday != null
+            ? $"{holiday.Emoji} {holiday.Name}快樂！"
+            : localNow.Hour switch
+            {
+                >= 5 and < 12 => "早安！新的一天開始了",
+                >= 12 and < 18 => "午安！今天也一起加油",
+                _ => "晚安！歡迎回到電腦前"
+            };
 
         string subtitle = hasData
             ? $"昨日（{yesterday:MM/dd}）活動回顧"
             : $"{today:yyyy/MM/dd} · 準備開啟美好的一天";
 
-        var (speakerId, speakerName, message) = BuildPetMessage(hasData, activeSec, keys, yesterdayTopApp?.DisplayName);
+        var (speakerId, speakerName, message) = holiday != null
+            ? (holiday.SpeakerId, holiday.SpeakerName, holiday.Message)
+            : BuildPetMessage(hasData, activeSec, keys, yesterdayTopApp?.DisplayName);
 
         return new MorningGreetingSummary(
             today,
@@ -75,7 +84,8 @@ public static class MorningGreetingBuilder
             yesterdayTopApp?.DisplayName,
             speakerId,
             speakerName,
-            message);
+            message,
+            holiday);
     }
 
     private static (string SpeakerId, string SpeakerName, string Message) BuildPetMessage(

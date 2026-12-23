@@ -72,8 +72,13 @@ public partial class CharacterWindow : Window, IClickThroughWindow
     private BitmapSource? _grabbedSprite;
 
     private string _customText = "";
+    private string? _tempReactionText;
+    private bool _isShowingTempReaction;
     public bool HasCustomText => !string.IsNullOrWhiteSpace(_customText);
     public string CurrentDialogueText => _customText;
+    private string EffectiveBubbleText => _isShowingTempReaction ? (_tempReactionText ?? string.Empty) : _customText;
+    private bool HasVisibleBubbleContent => _isShowingTempReaction ? !string.IsNullOrWhiteSpace(_tempReactionText) : HasCustomText;
+    public bool IsShowingTemporaryReaction => _isShowingTempReaction;
     public TextAlignment DialogueAlignment { get; private set; } = TextAlignment.Center;
     public double DialogueFontSize { get; private set; } = 13.0;
     public double DialogueImageMaxWidth { get; private set; } = 260.0;
@@ -445,7 +450,7 @@ public partial class CharacterWindow : Window, IClickThroughWindow
     {
         bool shouldBeBottom = false;
 
-        if (BubbleContainer.Visibility == Visibility.Visible && HasCustomText && bubbleH > 0)
+        if (BubbleContainer.Visibility == Visibility.Visible && HasVisibleBubbleContent && bubbleH > 0)
         {
             double dipScale = GetDipScale();
             double charHeadTop;
@@ -597,7 +602,7 @@ public partial class CharacterWindow : Window, IClickThroughWindow
             const double Margin = 10.0;
             const double Overhead = 45.0; // Margin (20) + Border padding & stroke (~18) + Pointer (~7)
 
-            if (BubbleContainer.Visibility == Visibility.Visible && HasCustomText)
+            if (BubbleContainer.Visibility == Visibility.Visible && HasVisibleBubbleContent)
             {
                 // Determine if bubble should be placed at the bottom or top
                 bool isBottom = double.IsNaN(Top)
@@ -856,6 +861,7 @@ public partial class CharacterWindow : Window, IClickThroughWindow
     {
         _bubbleTimer.Stop();
         _bubbleTimerPausedByInteraction = false;
+        ClearTempReactionState();
         if (_alwaysShowBubble) return;
 
         BubbleText.ClearSelection();
@@ -873,6 +879,67 @@ public partial class CharacterWindow : Window, IClickThroughWindow
                 FallTo();
             }
         }
+    }
+
+    private void ClearTempReactionState()
+    {
+        _isShowingTempReaction = false;
+        _tempReactionText = null;
+    }
+
+    /// <summary>
+    /// Shows a transient reaction bubble (e.g. health reminder or achievement unlock) without
+    /// modifying saved custom text, AlwaysShowBubble, or firing ProfileChanged.
+    /// </summary>
+    public bool TryShowReaction(string message, int durationMs = 6000, string? preferredAnimation = null)
+    {
+        if (string.IsNullOrWhiteSpace(message)) return false;
+        if (_isShuttingDown || IsPetHidden || _isSystemSuspended || _isInteracting || !IsLoaded) return false;
+        if (_alwaysShowBubble) return false;
+
+        // Do not stomp on an actively displayed user custom speech bubble
+        if (BubbleContainer.Visibility == Visibility.Visible && !_isShowingTempReaction) return false;
+
+        _pendingHideBubbleAfterJump = false;
+        _tempReactionText = message;
+        _isShowingTempReaction = true;
+
+        UpdateBubbleContent();
+        if (BubbleContainer.Visibility != Visibility.Visible)
+        {
+            double oldW = Width;
+            double oldH = Height;
+            BubbleContainer.Visibility = Visibility.Visible;
+            UpdateWindowSizeAndLayout(oldW, oldH);
+        }
+        else
+        {
+            UpdateWindowSizeAndLayout(Width, Height);
+        }
+
+        StartOrDeferBubbleTimer(Math.Clamp(durationMs, 2000, 15000));
+
+        if (!string.IsNullOrWhiteSpace(preferredAnimation) &&
+            !_isDragging && !_isFalling && !_isJumping && !_isAnimating && !_isInteracting &&
+            RandomAnimationsEnabled)
+        {
+            string? match = null;
+            var inPlace = InPlaceAnimationNames();
+            for (int i = 0; i < inPlace.Count; i++)
+            {
+                if (string.Equals(inPlace[i], preferredAnimation, StringComparison.OrdinalIgnoreCase))
+                {
+                    match = inPlace[i];
+                    break;
+                }
+            }
+            if (match != null)
+            {
+                PlayAnimationByName(match);
+            }
+        }
+
+        return true;
     }
 
     public void SetAlwaysShowBubble(bool always)
@@ -900,6 +967,7 @@ public partial class CharacterWindow : Window, IClickThroughWindow
         double imageMaxWidth = 260.0,
         double imageMaxHeight = 200.0)
     {
+        ClearTempReactionState();
         _customText = MarkdownBubbleRenderer.NormalizeDialogueText(text);
         DialogueAlignment = alignment;
         DialogueFontSize = fontSize;
@@ -960,13 +1028,13 @@ public partial class CharacterWindow : Window, IClickThroughWindow
         BubbleBorder.MaxWidth = Math.Max(320, DialogueImageMaxWidth + 40);
         BubbleScrollViewer?.ScrollToTop();
         BubbleText.RenderMarkdown(
-            CurrentDialogueText,
+            EffectiveBubbleText,
             DialogueFontSize,
             DialogueAlignment,
             DialogueImageMaxWidth,
             DialogueImageMaxHeight,
             onImageLoaded: OnBubbleImageLoaded,
-            onCheckboxToggled: OnBubbleCheckboxToggled);
+            onCheckboxToggled: _isShowingTempReaction ? null : OnBubbleCheckboxToggled);
     }
 
     private void OnBubbleCheckboxToggled(int index)
@@ -984,7 +1052,7 @@ public partial class CharacterWindow : Window, IClickThroughWindow
     {
         Dispatcher.InvokeAsync(() =>
         {
-            if (BubbleContainer.Visibility == Visibility.Visible && HasCustomText)
+            if (BubbleContainer.Visibility == Visibility.Visible && HasVisibleBubbleContent)
             {
                 UpdateWindowSizeAndLayout(Width, Height);
                 BubbleScrollViewer?.ScrollToTop();
@@ -1492,6 +1560,11 @@ public partial class CharacterWindow : Window, IClickThroughWindow
         _holdTimer.Stop();
         _bubbleTimer.Stop();
         _pendingHideBubbleAfterJump = false;
+        if (_isShowingTempReaction)
+        {
+            ClearTempReactionState();
+            BubbleContainer.Visibility = Visibility.Collapsed;
+        }
         TalkActionTimer?.Stop();
         TalkActionTimer = null;
         TimedAnimationTimer?.Stop();
@@ -1588,6 +1661,11 @@ public partial class CharacterWindow : Window, IClickThroughWindow
         _holdTimer.Stop();
         _bubbleTimer.Stop();
         _pendingHideBubbleAfterJump = false;
+        if (_isShowingTempReaction)
+        {
+            ClearTempReactionState();
+            BubbleContainer.Visibility = Visibility.Collapsed;
+        }
         TalkActionTimer?.Stop();
         TalkActionTimer = null;
         TimedAnimationTimer?.Stop();
