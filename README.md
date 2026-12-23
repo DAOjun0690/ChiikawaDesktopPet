@@ -13,6 +13,7 @@
 ## 目錄 (Table of Contents)
 
 * [✨ 特色功能 (Features)](#-特色功能-features)
+* [📊 活動統計、健康提醒與年度回顧 (Activity Stats & Wellness)](#-活動統計健康提醒與年度回顧-activity-stats--wellness)
 * [🥁 Bongo 打字pet 專區 (Bongo Cat Pet)](#-bongo-打字pet-專區-bongo-cat-pet)
 * [📦 下載與安裝 (Download)](#-下載與安裝-download)
 * [🚀 開發與建置 (Development & Build)](#-開發與建置-development--build)
@@ -25,7 +26,7 @@
 
 ## ✨ 特色功能 (Features)
 
-* **輕量與原生體驗**：基於 .NET 10 WPF，以無邊框、背景透明、永遠置頂視窗呈現，單檔發布大小僅約 **2.3 MB**。
+* **輕量與原生體驗**：基於 .NET 10 WPF，以無邊框、背景透明、永遠置頂視窗呈現，輕量單檔執行檔僅約 **4.2 MB**（已內嵌 SQLite 原生引擎，無散落 DLL）。
 * **靜音辦公友善 (Office-Friendly)**：全域完全無突發音效干擾，安心在辦公室與專注工作環境中陪伴。
 * **多位人氣與趣味角色完整登場（支援多實例召喚）**：吉伊卡哇 (Chiikawa)、小八貓 (Hachiware)、兔兔烏薩奇 (Usagi)、小桃 (Momonga)、獅薩 (Shisa)、自嘲熊 (JokeBear)、愛心兔 (LOVE RABBIT)、普羅 (Poro)、鏈鋸人 波奇塔 (Pochita)、貓貓蟲咖波 (Bugcat Capoo)、胸毛公寓 猴子朋友、胸毛公寓 哥布林喵喵怪、LV.67 野生喵喵怪(屬性:皇上)、LV.76 野生喵喵怪(屬性:狗狗)、精靈寶可夢 百變怪 (Ditto)、精靈寶可夢 可達鴨 (Psyduck)、大耳狗喜拿 (Cinnamoroll)、怪怪綠色恐龍 (JOGUMAN 布拉基歐)、米糕狗 (Kedaengee)、鯊魚沙西米 (Shark Sashimi)、奶龍 (Nai Long)、廢貓阿米 - 左手畫的 (Armi)、けたわん (Ketawan2)、天空饒舌歌手 (Sky Rapper)、線條小狗 (Maltese Puppy)、總統-賴 (Lai) 等，每位角色皆有各自專屬的待機、漫遊與趣味彩蛋動作。
 * **🤫 Boss Key 一鍵隱藏與解除封印 (Boss Key & Unseal Mode)**：
@@ -75,8 +76,27 @@
   * **打招呼 (Say Hi)**：隨機或針對特定角色觸發對話氣泡與通知。
   * **多螢幕限制**：支援 **「限制角色只能在單一螢幕內移動」** 切換，友善多螢幕工作環境。
   * **系統通知整合**：支援 **「啟用 Windows 系統通知」** 開關（BalloonTip / Toast）。
+  * **開機自動啟動與活動統計**：支援 **「隨 Windows 自動啟動」**（`HKCU\...\Run`）與一鍵開啟 **「活動統計與報告」** 儀表板。
   * 🥁 **Bongo 打字pet 專屬功能表**：支援在系統匣直接切換「啟用 Bongo 打字pet」、「更換造型 (4大官方造型 + 自訂)」、「操作模式 (鍵鼠並用 / 雙手純鍵盤)」、「追蹤滑鼠軌跡」、「滑鼠穿透 (點擊穿透)」與「重設位置至右下角」。
 * **高 DPI 與多螢幕校正**：具備螢幕座標轉換、多螢幕跨屏跳躍防漂移與工作列自動貼齊防穿透。
+
+---
+
+## 📊 活動統計、健康提醒與年度回顧 (Activity Stats & Wellness)
+
+完全本機運作的輕量活動統計與陪伴模組，**只計次數與應用程式名稱（`.exe` 與顯示名），絕不記錄任何輸入內容或視窗標題**，所有資料以 SQLite WAL 模式保存在 `config/stats.db`。
+
+* **📈 純 WPF 自繪儀表板（6 大分頁、零第三方圖表相依）**：
+  * **總覽**：今日螢幕時間、鍵盤敲擊、滑鼠點擊與里程 KPI、24 小時活動節奏長條圖、常用應用 Top 5 與吉伊卡哇即時評語。
+  * **螢幕時間與趨勢**：**近 7／30／90 天多日趨勢折線圖**（可切換螢幕時間／鍵盤敲擊／滑鼠點擊指標與 hover 每日數據）、**應用程式 5 大自訂分類與甜甜圈佔比圖**（工作與開發、溝通與會議、瀏覽與研究、娛樂與影音、其他與系統，可於清單即時調整分類）、近 16 週活躍日曆熱力圖、應用程式排除名單。
+  * **鍵鼠統計**：鍵盤按鍵熱力圖、熱門快捷鍵排行與滑鼠左右中側鍵／滾輪／移動里程細項。
+  * **報告與 2x DPI PNG 分享卡**：支援 **日報／週報／月報／年度回顧（年報）**，年報內建年度人格稱號、活躍天數與陪伴率、日均時長、12 個月趨勢高亮與該年度解鎖成就總結，可一鍵匯出高解析度 PNG 分享卡。
+  * **成就里程碑**：累計敲擊、滑鼠里程、活躍時數、連續活躍天數、深夜貓頭鷹與節日相伴等 15 項成就追蹤。
+  * **資料管理與安全保護**：支援 **JSON 備份匯出／合併或覆蓋匯入還原**（拒讀 UNC 網路路徑）、**SQLite 壓縮維護 (`VACUUM`)**、**清理 1 年前舊資料**（永久保留成就），以及啟動遇鎖檔唯讀保護、損壞先備份再重建。
+* **🌿 健康提醒、早安／收工小卡與桌寵主動互動**：
+  * **智慧免打擾採樣**：全螢幕遊戲／簡報與影音音訊播放時免判閒置；全螢幕或 Boss Key 隱藏期間自動暫停打擾。
+  * **溫柔提醒與卡片**：久坐提醒、20-20-20 護眼提醒、深夜提醒、應用程式每日額度、節日彩蛋、每日首次啟動「早安回顧小卡」、晚間「收工小卡」，以及一鍵隱藏滿指定時間後的「白天溫柔解除封印提醒」。
+  * **桌寵主動互動連動**：提醒、每日敲擊／專注里程碑、早安／收工與成就解鎖時，場上桌寵會依角色可用動作自動語意匹配並跳出短暫氣泡與動畫（成就最多支援 3 隻桌寵聯合慶祝，且絕不覆蓋使用者的永久自訂對話框）。
 
 ---
 
@@ -128,8 +148,8 @@
 
 日後發布 Release 時，將提供以下兩種版本：
 
-* **輕量單檔版**：需本機已安裝 [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)，總體積僅約 **55 MB**（已包含全部 24 位角色與連動動畫之高度壓縮封裝包，相較原本 160MB+ 體積縮減近 70%）。
-* **自包含獨立版**：免安裝 .NET Runtime，開箱即用，總體積約 **110 MB**（原本約 180 MB）。
+* **輕量單檔版**：需本機已安裝 [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)，單檔執行檔約 **4.2 MB**，總體積約 **78 MB**（已包含全部 26 位角色、Bongo 造型與連動動畫之高度壓縮封裝包）。
+* **自包含獨立版**：免安裝 .NET Runtime，開箱即用，總體積約 **135 MB**。
 * **零磁碟碎檔**：全域 3,000+ 張圖檔已封裝為各角色獨立 `.zip`，WPF 執行時期使用記憶體串流直讀，不殘留磁碟暫存檔，啟動秒開。
 
 ---
@@ -180,12 +200,12 @@ dotnet test src/ChiikawaDesktopPet.sln
 
 ```
 src/
-  ├── ChiikawaDesktopPet.Core/               純 C# 核心類別庫（無 UI 依賴，包含移動、跳躍、邊界判定、75% 鍵盤映射 BongoKeyboardLayout、打字速度追蹤器 BongoSpeedTracker、設定檔資料模型與 ProfileManager）
-  ├── ChiikawaDesktopPet.Core.Tests/         核心決策邏輯、鍵位映射、速度追蹤與 ProfileManager xUnit 單元測試 (107 項全數通過)
-  ├── ChiikawaDesktopPet.Wpf/                WPF 桌面應用程式（系統匣、桌寵視窗、Bongo 打字pet視窗、全域鍵鼠 Hook、ClickThroughManager、對話框與流暢動畫播放器）
-  ├── ChiikawaDesktopPet.Wpf.Tests/          WPF 層元件、Bongo 造型管理、整合測試與 Profile 套用單元測試 (283 項全數通過)
+  ├── ChiikawaDesktopPet.Core/               純 C# 核心類別庫（無 UI 依賴，包含移動、跳躍、邊界判定、75% 鍵盤映射 BongoKeyboardLayout、打字速度追蹤器 BongoSpeedTracker、活動統計／SQLite 資料庫／報告／健康提醒／成就／應用分類與設定管理）
+  ├── ChiikawaDesktopPet.Core.Tests/         核心決策邏輯、鍵位映射、統計資料庫、健康提醒、年報與應用分類 xUnit 單元測試 (163 項全數通過)
+  ├── ChiikawaDesktopPet.Wpf/                WPF 桌面應用程式（系統匣、桌寵視窗、Bongo 打字pet視窗、全域鍵鼠 Hook、ClickThroughManager、活動統計儀表板、自繪圖表、提醒小卡與流暢動畫播放器）
+  ├── ChiikawaDesktopPet.Wpf.Tests/          WPF 層元件、Bongo 造型管理、整合測試、活動統計介面與 Profile 套用單元測試 (522 項全數通過)
   ├── ChiikawaDesktopPet.AssetPipeline/      獨立素材批次重取樣與壓縮工具（Frame Resampling & Image Optimization）
-  └── ChiikawaDesktopPet.AssetPipeline.Tests/素材處理管線單元測試 (11 項全數通過)
+  └── ChiikawaDesktopPet.AssetPipeline.Tests/素材處理管線單元測試 (13 項全數通過)
 ```
 
 ---
