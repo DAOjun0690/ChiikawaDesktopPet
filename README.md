@@ -178,13 +178,13 @@ dotnet test src/ChiikawaDesktopPet.sln
 ```powershell
 .\Publish-FrameworkDependent.ps1
 ```
-輸出資料夾：`publish/`（亦可透過 `-OutputDir <路徑>` 自訂輸出目錄）。
+輸出資料夾：`桌面小寵-.net工程師版(無runtime)/`（亦可透過 `-OutputDir <路徑>` 自訂輸出目錄）。
 
 #### 2. 自包含獨立發布（內含 .NET Runtime，免安裝 .NET 即可執行）
 ```powershell
 .\Publish-SelfContained.ps1
 ```
-輸出資料夾：`publish-standalone/`（亦可透過 `-OutputDir <路徑>` 自訂輸出目錄）。
+輸出資料夾：`桌面小寵-一般使用者/`（亦可透過 `-OutputDir <路徑>` 自訂輸出目錄）。
 
 > [!TIP]
 > **可攜式 / 免安裝 SDK 開發者提示**：

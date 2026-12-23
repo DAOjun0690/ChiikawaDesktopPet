@@ -7,7 +7,7 @@
     執行前會先清空目標資料夾，避免殘留舊檔、測試設定或 log 混入發布包。
 
 .PARAMETER OutputDir
-    發布輸出目錄，預設為專案根目錄下的 publish-standalone 資料夾。
+    發布輸出目錄，預設為專案根目錄下的「桌面小寵-一般使用者」資料夾。
 
 .PARAMETER Version
     發布版本號（CalVer 格式，如 2026.12.03 或 2026.12.03.1），預設自動代入當天日期。
@@ -25,7 +25,7 @@ $repoRoot = $PSScriptRoot
 $projectPath = Join-Path $repoRoot "src\ChiikawaDesktopPet.Wpf\ChiikawaDesktopPet.Wpf.csproj"
 
 if ([string]::IsNullOrWhiteSpace($OutputDir)) {
-    $OutputDir = Join-Path $repoRoot "publish-standalone"
+    $OutputDir = Join-Path $repoRoot "桌面小寵-一般使用者"
 }
 
 if ([string]::IsNullOrWhiteSpace($Version)) {
