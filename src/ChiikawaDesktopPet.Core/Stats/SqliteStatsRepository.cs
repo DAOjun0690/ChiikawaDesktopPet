@@ -604,18 +604,453 @@ public sealed class SqliteStatsRepository : IDisposable
             var bundle = new StatsExportBundle
             {
                 ExportedAtUtc = DateTime.UtcNow.ToString("O"),
-                SchemaVersion = CurrentSchemaVersion,
+                SchemaVersion = 3,
                 DailySummaries = GetDailySummaries(minDate, maxDate),
                 TopApps = GetAppUsage(minDate, maxDate, limit: 200),
                 KeyCounts = GetKeyCounts(minDate, maxDate),
                 ShortcutCounts = GetShortcutCounts(minDate, maxDate, limit: 100),
-                UnlockedAchievements = GetUnlockedAchievements()
+                UnlockedAchievements = GetUnlockedAchievements(),
+                DailyHourlyActivities = ReadAllDailyHourly(),
+                DailyAppUsages = ReadAllDailyAppUsages(),
+                DailyKeyCounts = ReadAllDailyKeyCounts(),
+                DailyShortcutCounts = ReadAllDailyShortcutCounts()
             };
 
             string json = JsonSerializer.Serialize(bundle, new JsonSerializerOptions { WriteIndented = true });
             SettingsManager.WriteAllTextAtomically(outputPath, json, flushToDisk: true);
             return true;
         }
+    }
+
+    public StatsImportResult ImportFromJson(string inputPath, bool replaceExisting)
+    {
+        if (string.IsNullOrWhiteSpace(inputPath))
+        {
+            return new StatsImportResult(false, "請選擇有效的備份檔案路徑。");
+        }
+
+        // Security invariant: never read from UNC network paths
+        if (inputPath.StartsWith(@"\\", StringComparison.Ordinal) || inputPath.StartsWith("//", StringComparison.Ordinal))
+        {
+            return new StatsImportResult(false, "基於安全限制，不支援從網路路徑（UNC）匯入備份檔。");
+        }
+
+        if (!File.Exists(inputPath))
+        {
+            return new StatsImportResult(false, "找不到指定的 JSON 備份檔案。");
+        }
+
+        StatsExportBundle? bundle;
+        try
+        {
+            string json = File.ReadAllText(inputPath);
+            bundle = JsonSerializer.Deserialize<StatsExportBundle>(json, new JsonSerializerOptions
+            {
+                PropertyNameCaseInsensitive = true
+            });
+        }
+        catch (Exception ex)
+        {
+            return new StatsImportResult(false, $"無法解析 JSON 備份檔：{ex.Message}");
+        }
+
+        if (bundle == null ||
+            (bundle.DailySummaries.Count == 0 &&
+             bundle.UnlockedAchievements.Count == 0 &&
+             (bundle.DailyAppUsages == null || bundle.DailyAppUsages.Count == 0)))
+        {
+            return new StatsImportResult(false, "備份檔案內沒有可匯入的統計資料。");
+        }
+
+        lock (_dbLock)
+        {
+            if (!IsReady || IsReadOnlyDueToLock || _connection == null)
+            {
+                return new StatsImportResult(false, "資料庫目前為鎖定唯讀狀態，無法匯入資料。");
+            }
+
+            try
+            {
+                using var tx = _connection.BeginTransaction();
+
+                if (replaceExisting)
+                {
+                    using var clearCmd = _connection.CreateCommand();
+                    clearCmd.Transaction = tx;
+                    clearCmd.CommandText = """
+                        DELETE FROM daily_summary;
+                        DELETE FROM hourly_activity;
+                        DELETE FROM app_usage;
+                        DELETE FROM key_counts;
+                        DELETE FROM shortcut_counts;
+                        DELETE FROM unlocked_achievements;
+                        """;
+                    clearCmd.ExecuteNonQuery();
+                }
+
+                int dailyCount = 0;
+                using (var cmd = _connection.CreateCommand())
+                {
+                    cmd.Transaction = tx;
+                    cmd.CommandText = """
+                        INSERT INTO daily_summary (
+                            date, active_seconds, key_presses, left_clicks, right_clicks,
+                            middle_clicks, other_clicks, wheel_scrolls, mouse_distance_px, mouse_distance_m
+                        ) VALUES (
+                            $date, $active, $keys, $left, $right, $middle, $other, $wheel, $px, $m
+                        )
+                        ON CONFLICT(date) DO UPDATE SET
+                            active_seconds = MAX(active_seconds, excluded.active_seconds),
+                            key_presses = MAX(key_presses, excluded.key_presses),
+                            left_clicks = MAX(left_clicks, excluded.left_clicks),
+                            right_clicks = MAX(right_clicks, excluded.right_clicks),
+                            middle_clicks = MAX(middle_clicks, excluded.middle_clicks),
+                            other_clicks = MAX(other_clicks, excluded.other_clicks),
+                            wheel_scrolls = MAX(wheel_scrolls, excluded.wheel_scrolls),
+                            mouse_distance_px = MAX(mouse_distance_px, excluded.mouse_distance_px),
+                            mouse_distance_m = MAX(mouse_distance_m, excluded.mouse_distance_m);
+                        """;
+                    var pDate = cmd.Parameters.Add("$date", SqliteType.Text);
+                    var pActive = cmd.Parameters.Add("$active", SqliteType.Integer);
+                    var pKeys = cmd.Parameters.Add("$keys", SqliteType.Integer);
+                    var pLeft = cmd.Parameters.Add("$left", SqliteType.Integer);
+                    var pRight = cmd.Parameters.Add("$right", SqliteType.Integer);
+                    var pMiddle = cmd.Parameters.Add("$middle", SqliteType.Integer);
+                    var pOther = cmd.Parameters.Add("$other", SqliteType.Integer);
+                    var pWheel = cmd.Parameters.Add("$wheel", SqliteType.Integer);
+                    var pPx = cmd.Parameters.Add("$px", SqliteType.Real);
+                    var pM = cmd.Parameters.Add("$m", SqliteType.Real);
+
+                    foreach (var d in bundle.DailySummaries)
+                    {
+                        pDate.Value = FormatDate(d.Date);
+                        pActive.Value = Math.Max(0, d.ActiveSeconds);
+                        pKeys.Value = Math.Max(0, d.KeyPresses);
+                        pLeft.Value = Math.Max(0, d.LeftClicks);
+                        pRight.Value = Math.Max(0, d.RightClicks);
+                        pMiddle.Value = Math.Max(0, d.MiddleClicks);
+                        pOther.Value = Math.Max(0, d.OtherClicks);
+                        pWheel.Value = Math.Max(0, d.WheelScrolls);
+                        pPx.Value = Math.Max(0, d.MouseDistancePx);
+                        pM.Value = Math.Max(0, d.MouseDistanceMeters);
+                        cmd.ExecuteNonQuery();
+                        dailyCount++;
+                    }
+                }
+
+                if (bundle.DailyHourlyActivities is { Count: > 0 })
+                {
+                    using var cmd = _connection.CreateCommand();
+                    cmd.Transaction = tx;
+                    cmd.CommandText = """
+                        INSERT INTO hourly_activity (date, hour, active_seconds, key_presses, mouse_clicks)
+                        VALUES ($date, $hour, $active, $keys, $clicks)
+                        ON CONFLICT(date, hour) DO UPDATE SET
+                            active_seconds = MAX(active_seconds, excluded.active_seconds),
+                            key_presses = MAX(key_presses, excluded.key_presses),
+                            mouse_clicks = MAX(mouse_clicks, excluded.mouse_clicks);
+                        """;
+                    var pDate = cmd.Parameters.Add("$date", SqliteType.Text);
+                    var pHour = cmd.Parameters.Add("$hour", SqliteType.Integer);
+                    var pActive = cmd.Parameters.Add("$active", SqliteType.Integer);
+                    var pKeys = cmd.Parameters.Add("$keys", SqliteType.Integer);
+                    var pClicks = cmd.Parameters.Add("$clicks", SqliteType.Integer);
+
+                    foreach (var h in bundle.DailyHourlyActivities)
+                    {
+                        if (h.Hour < 0 || h.Hour > 23) continue;
+                        pDate.Value = FormatDate(h.Date);
+                        pHour.Value = h.Hour;
+                        pActive.Value = Math.Max(0, h.ActiveSeconds);
+                        pKeys.Value = Math.Max(0, h.KeyPresses);
+                        pClicks.Value = Math.Max(0, h.MouseClicks);
+                        cmd.ExecuteNonQuery();
+                    }
+                }
+
+                int appCount = 0;
+                if (bundle.DailyAppUsages is { Count: > 0 })
+                {
+                    using var cmd = _connection.CreateCommand();
+                    cmd.Transaction = tx;
+                    cmd.CommandText = """
+                        INSERT INTO app_usage (date, process_name, display_name, active_seconds)
+                        VALUES ($date, $proc, $name, $active)
+                        ON CONFLICT(date, process_name) DO UPDATE SET
+                            display_name = CASE WHEN length(excluded.display_name) > 0 THEN excluded.display_name ELSE display_name END,
+                            active_seconds = MAX(active_seconds, excluded.active_seconds);
+                        """;
+                    var pDate = cmd.Parameters.Add("$date", SqliteType.Text);
+                    var pProc = cmd.Parameters.Add("$proc", SqliteType.Text);
+                    var pName = cmd.Parameters.Add("$name", SqliteType.Text);
+                    var pActive = cmd.Parameters.Add("$active", SqliteType.Integer);
+
+                    foreach (var a in bundle.DailyAppUsages)
+                    {
+                        string proc = ActivityStatsSettings.NormalizeProcessName(a.ProcessName);
+                        if (string.IsNullOrEmpty(proc)) continue;
+                        pDate.Value = FormatDate(a.Date);
+                        pProc.Value = proc;
+                        pName.Value = string.IsNullOrWhiteSpace(a.DisplayName) ? proc : a.DisplayName;
+                        pActive.Value = Math.Max(0, a.ActiveSeconds);
+                        cmd.ExecuteNonQuery();
+                        appCount++;
+                    }
+                }
+
+                if (bundle.DailyKeyCounts is { Count: > 0 })
+                {
+                    using var cmd = _connection.CreateCommand();
+                    cmd.Transaction = tx;
+                    cmd.CommandText = """
+                        INSERT INTO key_counts (date, vk_code, press_count)
+                        VALUES ($date, $vk, $cnt)
+                        ON CONFLICT(date, vk_code) DO UPDATE SET
+                            press_count = MAX(press_count, excluded.press_count);
+                        """;
+                    var pDate = cmd.Parameters.Add("$date", SqliteType.Text);
+                    var pVk = cmd.Parameters.Add("$vk", SqliteType.Integer);
+                    var pCnt = cmd.Parameters.Add("$cnt", SqliteType.Integer);
+
+                    foreach (var k in bundle.DailyKeyCounts)
+                    {
+                        pDate.Value = FormatDate(k.Date);
+                        pVk.Value = k.VkCode;
+                        pCnt.Value = Math.Max(0, k.PressCount);
+                        cmd.ExecuteNonQuery();
+                    }
+                }
+
+                if (bundle.DailyShortcutCounts is { Count: > 0 })
+                {
+                    using var cmd = _connection.CreateCommand();
+                    cmd.Transaction = tx;
+                    cmd.CommandText = """
+                        INSERT INTO shortcut_counts (date, combo, press_count)
+                        VALUES ($date, $combo, $cnt)
+                        ON CONFLICT(date, combo) DO UPDATE SET
+                            press_count = MAX(press_count, excluded.press_count);
+                        """;
+                    var pDate = cmd.Parameters.Add("$date", SqliteType.Text);
+                    var pCombo = cmd.Parameters.Add("$combo", SqliteType.Text);
+                    var pCnt = cmd.Parameters.Add("$cnt", SqliteType.Integer);
+
+                    foreach (var s in bundle.DailyShortcutCounts)
+                    {
+                        if (string.IsNullOrWhiteSpace(s.Combo)) continue;
+                        pDate.Value = FormatDate(s.Date);
+                        pCombo.Value = s.Combo;
+                        pCnt.Value = Math.Max(0, s.PressCount);
+                        cmd.ExecuteNonQuery();
+                    }
+                }
+
+                int achCount = 0;
+                if (bundle.UnlockedAchievements is { Count: > 0 })
+                {
+                    using var cmd = _connection.CreateCommand();
+                    cmd.Transaction = tx;
+                    cmd.CommandText = """
+                        INSERT OR IGNORE INTO unlocked_achievements (achievement_id, unlocked_at_utc)
+                        VALUES ($id, $ts);
+                        """;
+                    var pId = cmd.Parameters.Add("$id", SqliteType.Text);
+                    var pTs = cmd.Parameters.Add("$ts", SqliteType.Text);
+
+                    foreach (var a in bundle.UnlockedAchievements)
+                    {
+                        if (string.IsNullOrWhiteSpace(a.AchievementId)) continue;
+                        pId.Value = a.AchievementId;
+                        pTs.Value = string.IsNullOrWhiteSpace(a.UnlockedAtUtc)
+                            ? DateTime.UtcNow.ToString("O")
+                            : a.UnlockedAtUtc;
+                        cmd.ExecuteNonQuery();
+                        achCount++;
+                    }
+                }
+
+                tx.Commit();
+                return new StatsImportResult(true, null, dailyCount, appCount, achCount);
+            }
+            catch (Exception ex)
+            {
+                return new StatsImportResult(false, $"匯入資料庫時發生錯誤：{ex.Message}");
+            }
+        }
+    }
+
+    public long GetDatabaseSizeBytes()
+    {
+        lock (_dbLock)
+        {
+            return MeasureDatabaseFilesBytes();
+        }
+    }
+
+    public StatsMaintenanceResult CompactDatabase()
+    {
+        lock (_dbLock)
+        {
+            if (!IsReady || IsReadOnlyDueToLock || _connection == null)
+            {
+                return new StatsMaintenanceResult(false, 0, 0, ErrorMessage: "資料庫目前為鎖定唯讀狀態，無法進行壓縮維護。");
+            }
+
+            long before = MeasureDatabaseFilesBytes();
+            try
+            {
+                using (var cmd = _connection.CreateCommand())
+                {
+                    cmd.CommandText = "PRAGMA wal_checkpoint(TRUNCATE); VACUUM;";
+                    cmd.ExecuteNonQuery();
+                }
+
+                long after = MeasureDatabaseFilesBytes();
+                return new StatsMaintenanceResult(true, before, after);
+            }
+            catch (Exception ex)
+            {
+                return new StatsMaintenanceResult(false, before, before, ErrorMessage: ex.Message);
+            }
+        }
+    }
+
+    public StatsMaintenanceResult PruneDataOlderThan(DateOnly cutoffDate)
+    {
+        lock (_dbLock)
+        {
+            if (!IsReady || IsReadOnlyDueToLock || _connection == null)
+            {
+                return new StatsMaintenanceResult(false, 0, 0, ErrorMessage: "資料庫目前為鎖定唯讀狀態，無法清理舊資料。");
+            }
+
+            long before = MeasureDatabaseFilesBytes();
+            string cutoff = FormatDate(cutoffDate);
+            int deleted = 0;
+
+            try
+            {
+                using (var tx = _connection.BeginTransaction())
+                {
+                    string[] tables = ["daily_summary", "hourly_activity", "app_usage", "key_counts", "shortcut_counts"];
+                    foreach (string table in tables)
+                    {
+                        using var cmd = _connection.CreateCommand();
+                        cmd.Transaction = tx;
+                        cmd.CommandText = $"DELETE FROM {table} WHERE date < $cutoff;";
+                        cmd.Parameters.AddWithValue("$cutoff", cutoff);
+                        deleted += cmd.ExecuteNonQuery();
+                    }
+                    tx.Commit();
+                }
+
+                using (var compactCmd = _connection.CreateCommand())
+                {
+                    compactCmd.CommandText = "PRAGMA wal_checkpoint(TRUNCATE); VACUUM;";
+                    compactCmd.ExecuteNonQuery();
+                }
+
+                long after = MeasureDatabaseFilesBytes();
+                return new StatsMaintenanceResult(true, before, after, PrunedRowCount: deleted);
+            }
+            catch (Exception ex)
+            {
+                return new StatsMaintenanceResult(false, before, before, ErrorMessage: ex.Message);
+            }
+        }
+    }
+
+    private long MeasureDatabaseFilesBytes()
+    {
+        long total = 0;
+        string[] paths = [_dbPath, _dbPath + "-wal", _dbPath + "-shm"];
+        for (int i = 0; i < paths.Length; i++)
+        {
+            try
+            {
+                if (File.Exists(paths[i]))
+                {
+                    total += new FileInfo(paths[i]).Length;
+                }
+            }
+            catch
+            {
+                // Ignore transient file access errors
+            }
+        }
+        return total;
+    }
+
+    private List<DailyHourlyExportRecord> ReadAllDailyHourly()
+    {
+        var list = new List<DailyHourlyExportRecord>();
+        if (_connection == null) return list;
+
+        using var cmd = _connection.CreateCommand();
+        cmd.CommandText = "SELECT date, hour, active_seconds, key_presses, mouse_clicks FROM hourly_activity ORDER BY date ASC, hour ASC;";
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            if (DateOnly.TryParseExact(reader.GetString(0), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d))
+            {
+                list.Add(new DailyHourlyExportRecord(d, reader.GetInt32(1), reader.GetInt64(2), reader.GetInt64(3), reader.GetInt64(4)));
+            }
+        }
+        return list;
+    }
+
+    private List<DailyAppUsageExportRecord> ReadAllDailyAppUsages()
+    {
+        var list = new List<DailyAppUsageExportRecord>();
+        if (_connection == null) return list;
+
+        using var cmd = _connection.CreateCommand();
+        cmd.CommandText = "SELECT date, process_name, display_name, active_seconds FROM app_usage ORDER BY date ASC, process_name ASC;";
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            if (DateOnly.TryParseExact(reader.GetString(0), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d))
+            {
+                list.Add(new DailyAppUsageExportRecord(d, reader.GetString(1), reader.GetString(2), reader.GetInt64(3)));
+            }
+        }
+        return list;
+    }
+
+    private List<DailyKeyCountExportRecord> ReadAllDailyKeyCounts()
+    {
+        var list = new List<DailyKeyCountExportRecord>();
+        if (_connection == null) return list;
+
+        using var cmd = _connection.CreateCommand();
+        cmd.CommandText = "SELECT date, vk_code, press_count FROM key_counts ORDER BY date ASC, vk_code ASC;";
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            if (DateOnly.TryParseExact(reader.GetString(0), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d))
+            {
+                list.Add(new DailyKeyCountExportRecord(d, reader.GetInt32(1), reader.GetInt64(2)));
+            }
+        }
+        return list;
+    }
+
+    private List<DailyShortcutCountExportRecord> ReadAllDailyShortcutCounts()
+    {
+        var list = new List<DailyShortcutCountExportRecord>();
+        if (_connection == null) return list;
+
+        using var cmd = _connection.CreateCommand();
+        cmd.CommandText = "SELECT date, combo, press_count FROM shortcut_counts ORDER BY date ASC, combo ASC;";
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            if (DateOnly.TryParseExact(reader.GetString(0), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d))
+            {
+                list.Add(new DailyShortcutCountExportRecord(d, reader.GetString(1), reader.GetInt64(2)));
+            }
+        }
+        return list;
     }
 
     public bool ClearAllData()

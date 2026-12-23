@@ -250,6 +250,34 @@
 
                         <Border Style="{StaticResource CardStyle}" Margin="0,0,0,14">
                             <StackPanel>
+                                <DockPanel Margin="0,0,0,8">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <ComboBox x:Name="TrendMetricCombo" Width="105" SelectedIndex="0" Margin="0,0,6,0" SelectionChanged="OnTrendFilterChanged">
+                                            <ComboBoxItem Content="螢幕時間"/>
+                                            <ComboBoxItem Content="鍵盤敲擊"/>
+                                            <ComboBoxItem Content="滑鼠點擊"/>
+                                        </ComboBox>
+                                        <ComboBox x:Name="TrendRangeCombo" Width="95" SelectedIndex="1" SelectionChanged="OnTrendFilterChanged">
+                                            <ComboBoxItem Content="近 7 天"/>
+                                            <ComboBoxItem Content="近 30 天"/>
+                                            <ComboBoxItem Content="近 90 天"/>
+                                        </ComboBox>
+                                    </StackPanel>
+                                    <TextBlock Text="多日活動趨勢折線圖（滑鼠移上檢視每日數據）" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
+                                </DockPanel>
+                                <stats:TrendLineChartControl x:Name="ScreenTimeTrendChart" Height="185"/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource CardStyle}" Margin="0,0,0,14">
+                            <StackPanel>
+                                <TextBlock Text="應用程式分類佔比（可在下方清單自由調整每個程式的分類）" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,8"/>
+                                <stats:CategoryDonutChartControl x:Name="ScreenTimeCategoryDonut" Height="165"/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource CardStyle}" Margin="0,0,0,14">
+                            <StackPanel>
                                 <TextBlock Text="近 16 週活躍日曆熱力圖" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,8"/>
                                 <stats:CalendarHeatmapControl x:Name="ScreenTimeCalendarHeatmap" Height="165"/>
                             </StackPanel>
@@ -257,7 +285,7 @@
 
                         <Border Style="{StaticResource CardStyle}">
                             <StackPanel>
-                                <TextBlock Text="應用程式使用排行（點擊「排除」可隱藏特定程式）" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,10"/>
+                                <TextBlock Text="應用程式使用排行（可調整分類或點擊「排除」隱藏特定程式）" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,10"/>
                                 <StackPanel x:Name="ScreenTimeAppsPanel"/>
                             </StackPanel>
                         </Border>
@@ -539,11 +567,17 @@
 
                         <Border Style="{StaticResource CardStyle}">
                             <StackPanel>
-                                <TextBlock Text="資料管理" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,10"/>
-                                <StackPanel Orientation="Horizontal">
-                                    <Button Content="匯出 JSON 備份..." Style="{StaticResource WarmButtonStyle}" Margin="0,0,10,0" Click="OnExportJsonClick"/>
-                                    <Button Content="清除所有統計資料..." Style="{StaticResource WarmButtonStyle}" Foreground="#C23B2B" Click="OnClearDataClick"/>
-                                </StackPanel>
+                                <DockPanel Margin="0,0,0,10">
+                                    <TextBlock x:Name="DbSizeStatusText" DockPanel.Dock="Right" Text="資料庫大小：計算中..." FontSize="12" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
+                                    <TextBlock Text="資料管理與維護" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextPrimary}"/>
+                                </DockPanel>
+                                <WrapPanel Orientation="Horizontal">
+                                    <Button Content="匯出 JSON 備份..." Style="{StaticResource WarmButtonStyle}" Margin="0,0,8,8" Click="OnExportJsonClick"/>
+                                    <Button Content="匯入 JSON 還原..." Style="{StaticResource WarmButtonStyle}" Margin="0,0,8,8" Click="OnImportJsonClick"/>
+                                    <Button Content="壓縮資料庫 (VACUUM)" Style="{StaticResource WarmButtonStyle}" Margin="0,0,8,8" Click="OnCompactDatabaseClick"/>
+                                    <Button Content="清理 1 年前舊資料..." Style="{StaticResource WarmButtonStyle}" Margin="0,0,8,8" Click="OnPruneOldDataClick"/>
+                                    <Button Content="清除所有統計資料..." Style="{StaticResource WarmButtonStyle}" Foreground="#C23B2B" Margin="0,0,0,8" Click="OnClearDataClick"/>
+                                </WrapPanel>
                             </StackPanel>
                         </Border>
                     </StackPanel>

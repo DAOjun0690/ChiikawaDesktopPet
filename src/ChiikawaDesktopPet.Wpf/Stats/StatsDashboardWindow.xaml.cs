@@ -12,6 +12,7 @@ using Brushes = System.Windows.Media.Brushes;
 using Button = System.Windows.Controls.Button;
 using Color = System.Windows.Media.Color;
 using MessageBox = System.Windows.MessageBox;
+using OpenFileDialog = Microsoft.Win32.OpenFileDialog;
 using SaveFileDialog = Microsoft.Win32.SaveFileDialog;
 
 namespace ChiikawaDesktopPet.Wpf.Stats;
@@ -99,6 +100,7 @@ public partial class StatsDashboardWindow : Window
         RefreshInputStatsTab();
         RefreshReportTab();
         RefreshAchievementsTab();
+        RefreshDatabaseSizeLabel();
     }
 
     private void UpdateTrackingStatusUi()
@@ -166,11 +168,40 @@ public partial class StatsDashboardWindow : Window
         DateOnly today = DateOnly.FromDateTime(DateTime.Today);
         var (start, end) = ResolveSelectedRange(ScreenTimeRangeCombo.SelectedIndex, today);
 
+        RefreshTrendChart(today);
+
         var calendarSummaries = _coordinator.Repository.GetDailySummaries(today.AddDays(-120), today);
         ScreenTimeCalendarHeatmap.SetData(calendarSummaries, today);
 
         var apps = _coordinator.Repository.GetAppUsage(start, end, limit: 30);
+        var categoryBreakdown = AppCategoryCatalog.AggregateByCategory(apps, _coordinator.Settings.AppCategoryOverrides);
+        ScreenTimeCategoryDonut.SetData(categoryBreakdown);
         RenderAppsList(ScreenTimeAppsPanel, apps, showExcludeButton: true);
+    }
+
+    private void RefreshTrendChart(DateOnly today)
+    {
+        int days = TrendRangeCombo.SelectedIndex switch
+        {
+            0 => 7,
+            2 => 90,
+            _ => 30
+        };
+        var metric = TrendMetricCombo.SelectedIndex switch
+        {
+            1 => TrendMetricKind.KeyPresses,
+            2 => TrendMetricKind.MouseClicks,
+            _ => TrendMetricKind.ActiveMinutes
+        };
+        DateOnly trendStart = today.AddDays(-(days - 1));
+        var summaries = _coordinator.Repository.GetDailySummaries(trendStart, today);
+        ScreenTimeTrendChart.SetData(summaries, trendStart, today, metric);
+    }
+
+    private void OnTrendFilterChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isInitializingControls) return;
+        RefreshTrendChart(DateOnly.FromDateTime(DateTime.Today));
     }
 
     private void RefreshInputStatsTab()
@@ -353,7 +384,7 @@ public partial class StatsDashboardWindow : Window
                     Content = "排除",
                     FontSize = 11,
                     Padding = new Thickness(8, 2, 8, 2),
-                    Margin = new Thickness(8, 0, 0, 0),
+                    Margin = new Thickness(6, 0, 0, 0),
                     Style = (Style)FindResource("WarmButtonStyle")
                 };
                 excludeBtn.Click += (_, _) =>
@@ -367,6 +398,42 @@ public partial class StatsDashboardWindow : Window
                 };
                 DockPanel.SetDock(excludeBtn, Dock.Right);
                 header.Children.Add(excludeBtn);
+
+                var currentCat = AppCategoryCatalog.ResolveCategory(proc, _coordinator.Settings.AppCategoryOverrides);
+                var catCombo = new System.Windows.Controls.ComboBox
+                {
+                    Width = 104,
+                    FontSize = 11,
+                    Margin = new Thickness(8, 0, 0, 0),
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                int selectedIdx = 0;
+                for (int cIdx = 0; cIdx < AppCategoryCatalog.All.Count; cIdx++)
+                {
+                    var meta = AppCategoryCatalog.All[cIdx];
+                    catCombo.Items.Add(new ComboBoxItem
+                    {
+                        Content = $"{meta.Emoji} {meta.DisplayName}",
+                        Tag = meta.Key
+                    });
+                    if (meta.Category == currentCat) selectedIdx = cIdx;
+                }
+                catCombo.SelectedIndex = selectedIdx;
+                catCombo.SelectionChanged += (_, _) =>
+                {
+                    if (catCombo.SelectedItem is ComboBoxItem sel && sel.Tag is string key &&
+                        _coordinator.Settings.SetAppCategoryOverride(proc, key))
+                    {
+                        _saveSettingsCallback();
+                        DateOnly today = DateOnly.FromDateTime(DateTime.Today);
+                        var (sDate, eDate) = ResolveSelectedRange(ScreenTimeRangeCombo.SelectedIndex, today);
+                        var updatedApps = _coordinator.Repository.GetAppUsage(sDate, eDate, limit: 30);
+                        ScreenTimeCategoryDonut.SetData(
+                            AppCategoryCatalog.AggregateByCategory(updatedApps, _coordinator.Settings.AppCategoryOverrides));
+                    }
+                };
+                DockPanel.SetDock(catCombo, Dock.Right);
+                header.Children.Add(catCombo);
             }
 
             double sharePct = app.ActiveSeconds * 100.0 / totalSec;
@@ -852,6 +919,107 @@ public partial class StatsDashboardWindow : Window
             CrashLogger.Log(ex, "StatsDashboardWindow.ExportJson");
             MessageBox.Show($"匯出 JSON 失敗：{ex.Message}", "匯出失敗", MessageBoxButton.OK, MessageBoxImage.Error);
         }
+    }
+
+    private void RefreshDatabaseSizeLabel()
+    {
+        long bytes = _coordinator.Repository.GetDatabaseSizeBytes();
+        DbSizeStatusText.Text = $"資料庫大小：{FormatByteSize(bytes)}";
+    }
+
+    private static string FormatByteSize(long bytes)
+    {
+        if (bytes < 1024) return $"{bytes} B";
+        if (bytes < 1024 * 1024) return $"{bytes / 1024.0:0.1} KB";
+        return $"{bytes / (1024.0 * 1024.0):0.2} MB";
+    }
+
+    private void OnImportJsonClick(object sender, RoutedEventArgs e)
+    {
+        if (_coordinator.OpenStatus == StatsRepositoryOpenStatus.LockedOrIoError)
+        {
+            MessageBox.Show("資料庫目前為鎖定唯讀狀態，無法匯入備份檔。", "無法匯入", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        var dialog = new OpenFileDialog
+        {
+            Title = "選擇要匯入的活動統計 JSON 備份",
+            Filter = "JSON 檔案 (*.json)|*.json"
+        };
+
+        if (dialog.ShowDialog(this) != true) return;
+
+        var modeChoice = MessageBox.Show(
+            "請選擇匯入方式：\n\n• 按「是 (Yes)」：與現有資料合併（保留雙方較大數值，不覆蓋其他日期）\n• 按「否 (No)」：清空現有資料後完整還原此備份\n• 按「取消 (Cancel)」：取消匯入",
+            "匯入還原模式",
+            MessageBoxButton.YesNoCancel,
+            MessageBoxImage.Question);
+
+        if (modeChoice == MessageBoxResult.Cancel) return;
+        bool replaceExisting = modeChoice == MessageBoxResult.No;
+
+        _coordinator.Flush();
+        var result = _coordinator.Repository.ImportFromJson(dialog.FileName, replaceExisting);
+        if (!result.Success)
+        {
+            MessageBox.Show(result.ErrorMessage ?? "匯入失敗。", "匯入失敗", MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
+
+        RefreshAllViews();
+        MessageBox.Show(
+            $"匯入完成！\n每日摘要：{result.DailySummaryCount} 天\n應用紀錄：{result.AppUsageCount} 筆\n成就紀錄：{result.AchievementCount} 項",
+            "匯入成功",
+            MessageBoxButton.OK,
+            MessageBoxImage.Information);
+    }
+
+    private void OnCompactDatabaseClick(object sender, RoutedEventArgs e)
+    {
+        _coordinator.Flush();
+        var result = _coordinator.Repository.CompactDatabase();
+        RefreshDatabaseSizeLabel();
+
+        if (!result.Success)
+        {
+            MessageBox.Show(result.ErrorMessage ?? "壓縮資料庫失敗。", "維護失敗", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        MessageBox.Show(
+            $"資料庫壓縮維護完成！\n維護前：{FormatByteSize(result.BytesBefore)}\n維護後：{FormatByteSize(result.BytesAfter)}",
+            "資料庫壓縮完成",
+            MessageBoxButton.OK,
+            MessageBoxImage.Information);
+    }
+
+    private void OnPruneOldDataClick(object sender, RoutedEventArgs e)
+    {
+        DateOnly cutoff = DateOnly.FromDateTime(DateTime.Today).AddDays(-365);
+        var confirm = MessageBox.Show(
+            $"確定要清理 {cutoff:yyyy/MM/dd} 以前的歷史統計紀錄並壓縮資料庫嗎？\n（已解鎖的成就徽章會永久保留，不受影響）",
+            "清理舊資料確認",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+
+        if (confirm != MessageBoxResult.Yes) return;
+
+        _coordinator.Flush();
+        var result = _coordinator.Repository.PruneDataOlderThan(cutoff);
+        RefreshAllViews();
+
+        if (!result.Success)
+        {
+            MessageBox.Show(result.ErrorMessage ?? "清理舊資料失敗。", "清理失敗", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        MessageBox.Show(
+            $"已清理 {result.PrunedRowCount:N0} 筆舊紀錄並完成壓縮！\n維護前：{FormatByteSize(result.BytesBefore)}\n維護後：{FormatByteSize(result.BytesAfter)}",
+            "清理完成",
+            MessageBoxButton.OK,
+            MessageBoxImage.Information);
     }
 
     private void OnClearDataClick(object sender, RoutedEventArgs e)

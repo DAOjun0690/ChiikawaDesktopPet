@@ -123,13 +123,56 @@ public sealed record StatsLifetimeTotals(
     int LongestStreakDays,
     bool HasLateNightActivity);
 
+public sealed record DailyHourlyExportRecord(
+    DateOnly Date,
+    int Hour,
+    long ActiveSeconds,
+    long KeyPresses,
+    long MouseClicks);
+
+public sealed record DailyAppUsageExportRecord(
+    DateOnly Date,
+    string ProcessName,
+    string DisplayName,
+    long ActiveSeconds);
+
+public sealed record DailyKeyCountExportRecord(
+    DateOnly Date,
+    int VkCode,
+    long PressCount);
+
+public sealed record DailyShortcutCountExportRecord(
+    DateOnly Date,
+    string Combo,
+    long PressCount);
+
+public sealed record StatsImportResult(
+    bool Success,
+    string? ErrorMessage,
+    int DailySummaryCount = 0,
+    int AppUsageCount = 0,
+    int AchievementCount = 0);
+
+public sealed record StatsMaintenanceResult(
+    bool Success,
+    long BytesBefore,
+    long BytesAfter,
+    int PrunedRowCount = 0,
+    string? ErrorMessage = null);
+
 public sealed class StatsExportBundle
 {
     public string ExportedAtUtc { get; set; } = string.Empty;
-    public int SchemaVersion { get; set; } = 2;
+    public int SchemaVersion { get; set; } = 3;
     public List<DailySummaryRecord> DailySummaries { get; set; } = new();
     public List<AppUsageRecord> TopApps { get; set; } = new();
     public List<KeyCountRecord> KeyCounts { get; set; } = new();
     public List<ShortcutCountRecord> ShortcutCounts { get; set; } = new();
     public List<UnlockedAchievementRecord> UnlockedAchievements { get; set; } = new();
+
+    // Schema v3 full-fidelity per-day tables for lossless import/restore
+    public List<DailyHourlyExportRecord>? DailyHourlyActivities { get; set; }
+    public List<DailyAppUsageExportRecord>? DailyAppUsages { get; set; }
+    public List<DailyKeyCountExportRecord>? DailyKeyCounts { get; set; }
+    public List<DailyShortcutCountExportRecord>? DailyShortcutCounts { get; set; }
 }

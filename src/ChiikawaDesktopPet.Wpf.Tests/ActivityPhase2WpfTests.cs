@@ -373,6 +373,38 @@ public sealed class ActivityPhase2WpfTests : IDisposable
         });
     }
 
+    [Fact]
+    public void TrendLineAndCategoryDonutCharts_RenderWithoutError()
+    {
+        RunOnStaThread(() =>
+        {
+            var today = new DateOnly(2026, 12, 23);
+            var dailies = new List<DailySummaryRecord>
+            {
+                new(today.AddDays(-2), 3600, 1200, 400, 50, 10, 0, 80, 1000, 12.5),
+                new(today, 5400, 2500, 700, 80, 20, 0, 120, 2000, 25.0)
+            };
+
+            var trend = new TrendLineChartControl { Width = 600, Height = 185 };
+            trend.SetData(dailies, today.AddDays(-6), today, TrendMetricKind.ActiveMinutes);
+            trend.Measure(new System.Windows.Size(600, 185));
+            trend.Arrange(new System.Windows.Rect(0, 0, 600, 185));
+            trend.UpdateLayout();
+
+            var breakdown = AppCategoryCatalog.AggregateByCategory(new List<AppUsageRecord>
+            {
+                new("code.exe", "VS Code", 3600),
+                new("chrome.exe", "Chrome", 1800)
+            });
+
+            var donut = new CategoryDonutChartControl { Width = 600, Height = 165 };
+            donut.SetData(breakdown);
+            donut.Measure(new System.Windows.Size(600, 165));
+            donut.Arrange(new System.Windows.Rect(0, 0, 600, 165));
+            donut.UpdateLayout();
+        });
+    }
+
     private static void RunOnStaThread(Action action)
     {
         Exception? caught = null;

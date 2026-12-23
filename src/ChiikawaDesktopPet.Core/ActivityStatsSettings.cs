@@ -22,6 +22,7 @@ public sealed class ActivityStatsSettings
     private int _hiddenReminderDayStartHour = DefaultHiddenReminderDayStartHour;
     private int _hiddenReminderDayEndHour = DefaultHiddenReminderDayEndHour;
     private List<string> _excludedProcesses = new();
+    private Dictionary<string, string> _appCategoryOverrides = new(StringComparer.OrdinalIgnoreCase);
 
     public bool IsEnabled { get; set; } = true;
 
@@ -67,6 +68,36 @@ public sealed class ActivityStatsSettings
     {
         get => _excludedProcesses;
         set => _excludedProcesses = NormalizeProcessList(value);
+    }
+
+    public Dictionary<string, string> AppCategoryOverrides
+    {
+        get => _appCategoryOverrides;
+        set => _appCategoryOverrides = NormalizeCategoryOverrides(value);
+    }
+
+    public bool SetAppCategoryOverride(string processName, string categoryKey)
+    {
+        string normalized = NormalizeProcessName(processName);
+        if (string.IsNullOrEmpty(normalized)) return false;
+        if (!Stats.AppCategoryCatalog.TryParseKey(categoryKey, out var category)) return false;
+
+        string canonicalKey = Stats.AppCategoryCatalog.GetMeta(category).Key;
+        if (_appCategoryOverrides.TryGetValue(normalized, out string? existing) &&
+            string.Equals(existing, canonicalKey, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        _appCategoryOverrides[normalized] = canonicalKey;
+        return true;
+    }
+
+    public bool RemoveAppCategoryOverride(string processName)
+    {
+        string normalized = NormalizeProcessName(processName);
+        if (string.IsNullOrEmpty(normalized)) return false;
+        return _appCategoryOverrides.Remove(normalized);
     }
 
     public double? MouseMetersPerPixelOverride { get; set; }
@@ -121,5 +152,21 @@ public sealed class ActivityStatsSettings
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(s => s, StringComparer.OrdinalIgnoreCase)
             .ToList();
+    }
+
+    private static Dictionary<string, string> NormalizeCategoryOverrides(Dictionary<string, string>? map)
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (map == null || map.Count == 0) return result;
+        foreach (var kv in map)
+        {
+            string proc = NormalizeProcessName(kv.Key);
+            if (string.IsNullOrEmpty(proc)) continue;
+            if (Stats.AppCategoryCatalog.TryParseKey(kv.Value, out var cat))
+            {
+                result[proc] = Stats.AppCategoryCatalog.GetMeta(cat).Key;
+            }
+        }
+        return result;
     }
 }
