@@ -40,6 +40,11 @@ public static class SettingsManager
         return ResolveFilePath("banana.log");
     }
 
+    public static string GetStatsDatabasePath()
+    {
+        return ResolveFilePath("stats.db");
+    }
+
     internal static string ResolveFilePath(
         string fileName,
         string? baseDirectoryOverride = null,

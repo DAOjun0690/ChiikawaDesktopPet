@@ -2,6 +2,7 @@
 using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using ChiikawaDesktopPet.Core.Stats;
 
 namespace ChiikawaDesktopPet.Wpf;
 
@@ -14,8 +15,16 @@ public sealed class GlobalMouseHook : IDisposable
     public event Action<int, int>? MouseMove;
     public event Action<bool>? MouseDown; // true for left button, false for right/other
     public event Action<bool>? MouseUp;   // true for left button, false for right/other
+    public event Action<MouseClickKind>? MouseButtonDown;
+    public event Action<int>? MouseWheel;
 
     public bool IsActive => _hookId != IntPtr.Zero;
+
+    /// <summary>
+    /// Optional predicate consulted by Stop(force: false) so shared consumers (e.g. BongoWindow hiding)
+    /// do not tear down the hook while another active consumer (e.g. ActivityTrackingCoordinator) still needs it.
+    /// </summary>
+    public Func<bool>? ShouldKeepAlive { get; set; }
 
     public GlobalMouseHook()
     {
@@ -38,8 +47,13 @@ public sealed class GlobalMouseHook : IDisposable
         }
     }
 
-    public void Stop()
+    public void Stop(bool force = false)
     {
+        if (!force && ShouldKeepAlive?.Invoke() == true)
+        {
+            return;
+        }
+
         if (_hookId != IntPtr.Zero)
         {
             NativeMethods.UnhookWindowsHookEx(_hookId);
@@ -61,10 +75,20 @@ public sealed class GlobalMouseHook : IDisposable
 
                 case NativeMethods.WM_LBUTTONDOWN:
                     MouseDown?.Invoke(true);
+                    MouseButtonDown?.Invoke(MouseClickKind.Left);
                     break;
 
                 case NativeMethods.WM_RBUTTONDOWN:
                     MouseDown?.Invoke(false);
+                    MouseButtonDown?.Invoke(MouseClickKind.Right);
+                    break;
+
+                case NativeMethods.WM_MBUTTONDOWN:
+                    MouseButtonDown?.Invoke(MouseClickKind.Middle);
+                    break;
+
+                case NativeMethods.WM_XBUTTONDOWN:
+                    MouseButtonDown?.Invoke(MouseClickKind.Other);
                     break;
 
                 case NativeMethods.WM_LBUTTONUP:
@@ -73,6 +97,13 @@ public sealed class GlobalMouseHook : IDisposable
 
                 case NativeMethods.WM_RBUTTONUP:
                     MouseUp?.Invoke(false);
+                    break;
+
+                case NativeMethods.WM_MOUSEWHEEL:
+                case NativeMethods.WM_MOUSEHWHEEL:
+                    short wheelDelta = unchecked((short)((mouseStruct.mouseData >> 16) & 0xFFFF));
+                    int steps = Math.Max(1, Math.Abs(wheelDelta) / 120);
+                    MouseWheel?.Invoke(steps);
                     break;
             }
         }
@@ -84,7 +115,7 @@ public sealed class GlobalMouseHook : IDisposable
     {
         if (!_isDisposed)
         {
-            Stop();
+            Stop(force: true);
             _isDisposed = true;
         }
     }

@@ -55,6 +55,7 @@ dotnet publish $projectPath `
     -p:Version=$Version `
     -p:PublishMode=Framework-Dependent `
     -p:PublishSingleFile=true `
+    -p:IncludeNativeLibrariesForSelfExtract=true `
     -p:DebugType=none `
     -p:DebugSymbols=false `
     -o $OutputDir

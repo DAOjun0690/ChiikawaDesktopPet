@@ -1,0 +1,150 @@
+<!-- src/ChiikawaDesktopPet.Wpf/Stats/MorningGreetingWindow.xaml -->
+<Window x:Class="ChiikawaDesktopPet.Wpf.Stats.MorningGreetingWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="早安回顧"
+        Width="372"
+        SizeToContent="Height"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        Topmost="True"
+        FontFamily="Segoe UI, Microsoft JhengHei UI"
+        MouseEnter="OnCardMouseEnter"
+        MouseLeave="OnCardMouseLeave">
+    <Border Margin="10"
+            CornerRadius="16"
+            BorderThickness="1.5"
+            BorderBrush="#EDDAC5"
+            Padding="16">
+        <Border.Background>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#FFFCF7" Offset="0"/>
+                <GradientStop Color="#FFF4E6" Offset="1"/>
+            </LinearGradientBrush>
+        </Border.Background>
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="16" ShadowDepth="4" Opacity="0.18" Color="#5C4028"/>
+        </Border.Effect>
+
+        <StackPanel>
+            <!-- Top Row: Avatar + Greeting + Close -->
+            <Grid Margin="0,0,0,10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0"
+                        Width="48"
+                        Height="48"
+                        CornerRadius="24"
+                        Background="#FFE8D1"
+                        BorderBrush="#F2A672"
+                        BorderThickness="1.5"
+                        Margin="0,0,12,0"
+                        ClipToBounds="True">
+                    <Grid>
+                        <TextBlock x:Name="AvatarFallbackText"
+                                   Text="🐾"
+                                   FontSize="22"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"/>
+                        <Image x:Name="AvatarImage" Stretch="UniformToFill" Visibility="Collapsed"/>
+                    </Grid>
+                </Border>
+
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock x:Name="GreetingTitleText"
+                               Text="早安！"
+                               FontSize="15"
+                               FontWeight="Bold"
+                               Foreground="#4A3525"/>
+                    <TextBlock x:Name="SubtitleText"
+                               Text="昨日活動回顧"
+                               FontSize="11.5"
+                               Foreground="#8C7762"
+                               Margin="0,2,0,0"/>
+                </StackPanel>
+
+                <Button Grid.Column="2"
+                        Content="✕"
+                        Width="24"
+                        Height="24"
+                        VerticalAlignment="Top"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Foreground="#9A8672"
+                        FontSize="12"
+                        Cursor="Hand"
+                        Click="OnCloseClick"/>
+            </Grid>
+
+            <!-- Yesterday Metrics Strip (hidden if no data) -->
+            <Border x:Name="MetricsContainer"
+                    Background="#FFFFFF"
+                    BorderBrush="#F0E4D6"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Padding="10,8"
+                    Margin="0,0,0,10">
+                <UniformGrid Columns="3">
+                    <StackPanel HorizontalAlignment="Center">
+                        <TextBlock Text="昨日螢幕時間" FontSize="10.5" Foreground="#8C7762" HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="YesterdayActiveText" Text="0 分鐘" FontSize="13" FontWeight="Bold" Foreground="#4A3525" HorizontalAlignment="Center" Margin="0,2,0,0"/>
+                    </StackPanel>
+                    <StackPanel HorizontalAlignment="Center">
+                        <TextBlock Text="昨日敲擊" FontSize="10.5" Foreground="#8C7762" HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="YesterdayKeysText" Text="0" FontSize="13" FontWeight="Bold" Foreground="#4A3525" HorizontalAlignment="Center" Margin="0,2,0,0"/>
+                    </StackPanel>
+                    <StackPanel HorizontalAlignment="Center">
+                        <TextBlock Text="昨日點擊" FontSize="10.5" Foreground="#8C7762" HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="YesterdayClicksText" Text="0" FontSize="13" FontWeight="Bold" Foreground="#4A3525" HorizontalAlignment="Center" Margin="0,2,0,0"/>
+                    </StackPanel>
+                </UniformGrid>
+            </Border>
+
+            <!-- Pet Message -->
+            <TextBlock x:Name="PetMessageText"
+                       Text=""
+                       FontSize="12.5"
+                       Foreground="#5E4938"
+                       TextWrapping="Wrap"
+                       Margin="0,0,0,12"/>
+
+            <!-- Footer Actions -->
+            <DockPanel>
+                <Button DockPanel.Dock="Right"
+                        Content="查看完整報告"
+                        Padding="12,5"
+                        FontSize="12"
+                        FontWeight="SemiBold"
+                        Foreground="White"
+                        Background="#E67E45"
+                        BorderThickness="0"
+                        Cursor="Hand"
+                        Click="OnOpenReportClick">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border Background="{TemplateBinding Background}"
+                                    CornerRadius="8"
+                                    Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
+
+                <TextBlock x:Name="SpeakerLabelText"
+                           Text="吉伊卡哇 陪你開始今天"
+                           FontSize="11"
+                           Foreground="#A6937F"
+                           VerticalAlignment="Center"/>
+            </DockPanel>
+        </StackPanel>
+    </Border>
+</Window>

@@ -1,0 +1,617 @@
+// src/ChiikawaDesktopPet.Wpf/Stats/StatsDashboardWindow.xaml.cs
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using ChiikawaDesktopPet.Core;
+using ChiikawaDesktopPet.Core.Stats;
+using Microsoft.Win32;
+using Brushes = System.Windows.Media.Brushes;
+using Button = System.Windows.Controls.Button;
+using Color = System.Windows.Media.Color;
+using MessageBox = System.Windows.MessageBox;
+using SaveFileDialog = Microsoft.Win32.SaveFileDialog;
+
+namespace ChiikawaDesktopPet.Wpf.Stats;
+
+public partial class StatsDashboardWindow : Window
+{
+    private readonly ActivityTrackingCoordinator _coordinator;
+    private readonly Action _saveSettingsCallback;
+    private readonly Func<bool>? _getStartupEnabled;
+    private readonly Func<bool, bool>? _setStartupEnabled;
+    private readonly Action? _previewMorningGreeting;
+
+    private DateOnly _reportAnchorDate = DateOnly.FromDateTime(DateTime.Today);
+    private ActivityReport? _currentReport;
+    private bool _isInitializingControls = true;
+
+    public StatsDashboardWindow(
+        ActivityTrackingCoordinator coordinator,
+        Action saveSettingsCallback,
+        Func<bool>? getStartupEnabled = null,
+        Func<bool, bool>? setStartupEnabled = null,
+        Action? previewMorningGreeting = null)
+    {
+        _coordinator = coordinator ?? throw new ArgumentNullException(nameof(coordinator));
+        _saveSettingsCallback = saveSettingsCallback ?? throw new ArgumentNullException(nameof(saveSettingsCallback));
+        _getStartupEnabled = getStartupEnabled;
+        _setStartupEnabled = setStartupEnabled;
+        _previewMorningGreeting = previewMorningGreeting;
+
+        InitializeComponent();
+
+        var icon = App.GetWindowIcon();
+        if (icon != null)
+        {
+            Icon = icon;
+        }
+
+        LoadSettingsControls();
+        _isInitializingControls = false;
+
+        _coordinator.TrackingStateChanged += OnCoordinatorStateChanged;
+        RefreshAllViews();
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        _coordinator.TrackingStateChanged -= OnCoordinatorStateChanged;
+        base.OnClosed(e);
+    }
+
+    private void OnCoordinatorStateChanged()
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(UpdateTrackingStatusUi);
+            return;
+        }
+
+        UpdateTrackingStatusUi();
+    }
+
+    public void SelectTab(int index)
+    {
+        if (index >= 0 && index < MainTabs.Items.Count)
+        {
+            MainTabs.SelectedIndex = index;
+        }
+    }
+
+    public void RefreshAllViews()
+    {
+        _coordinator.Flush();
+        UpdateTrackingStatusUi();
+        RefreshOverviewTab();
+        RefreshScreenTimeTab();
+        RefreshInputStatsTab();
+        RefreshReportTab();
+    }
+
+    private void UpdateTrackingStatusUi()
+    {
+        if (_coordinator.OpenStatus == StatsRepositoryOpenStatus.LockedOrIoError)
+        {
+            StatusBadge.Background = new SolidColorBrush(Color.FromRgb(0xFD, 0xEC, 0xEA));
+            StatusBadgeText.Foreground = new SolidColorBrush(Color.FromRgb(0xB8, 0x3B, 0x2B));
+            StatusBadgeText.Text = "● 資料庫被鎖定（唯讀）";
+        }
+        else if (!_coordinator.Settings.IsEnabled)
+        {
+            StatusBadge.Background = new SolidColorBrush(Color.FromRgb(0xF0, 0xEC, 0xE6));
+            StatusBadgeText.Foreground = new SolidColorBrush(Color.FromRgb(0x7D, 0x68, 0x54));
+            StatusBadgeText.Text = "● 已停用";
+        }
+        else if (_coordinator.IsManuallyPaused)
+        {
+            StatusBadge.Background = new SolidColorBrush(Color.FromRgb(0xFF, 0xF3, 0xD6));
+            StatusBadgeText.Foreground = new SolidColorBrush(Color.FromRgb(0xA6, 0x6B, 0x16));
+            StatusBadgeText.Text = "● 已暫停";
+        }
+        else
+        {
+            StatusBadge.Background = new SolidColorBrush(Color.FromRgb(0xE7, 0xF6, 0xEC));
+            StatusBadgeText.Foreground = new SolidColorBrush(Color.FromRgb(0x2B, 0x7A, 0x4B));
+            StatusBadgeText.Text = "● 記錄中";
+        }
+
+        TogglePauseButton.Content = _coordinator.IsManuallyPaused ? "恢復記錄" : "暫停記錄";
+        TogglePauseButton.IsEnabled = _coordinator.Settings.IsEnabled;
+    }
+
+    private void RefreshOverviewTab()
+    {
+        DateOnly today = DateOnly.FromDateTime(DateTime.Today);
+        var report = ActivityReportBuilder.Build(_coordinator.Repository, ReportPeriodKind.Daily, today);
+        var hourly = _coordinator.Repository.GetHourlyActivity(today, today);
+
+        OverviewPetHeadline.Text = $"{report.PetSpeakerName}：「{report.PetHeadline}」";
+        OverviewPetCommentary.Text = report.PetCommentary;
+
+        OverviewActiveTime.Text = ActivityReportBuilder.FormatDuration(report.TotalActiveSeconds);
+        OverviewActiveSub.Text = report.ActiveSecondsChangePercent.HasValue
+            ? $"較昨日 {(report.ActiveSecondsChangePercent.Value >= 0 ? "+" : "")}{report.ActiveSecondsChangePercent.Value:0.0}%"
+            : (report.PeakHour.HasValue ? $"最活躍時段 {report.PeakHour.Value:00}:00" : "持續記錄中");
+
+        OverviewKeyPresses.Text = $"{report.TotalKeyPresses:N0}";
+        OverviewTopKeySub.Text = report.TopKeys.Count > 0
+            ? $"最常按鍵：{report.TopKeys[0].KeyLabel}（{report.TopKeys[0].PressCount:N0}）"
+            : "尚無按鍵資料";
+
+        OverviewClicks.Text = $"{report.TotalClicks:N0}";
+        OverviewClickSub.Text = $"左 {report.LeftClicks:N0} · 右 {report.RightClicks:N0} · 中 {report.MiddleClicks:N0}";
+
+        OverviewDistance.Text = ActivityReportBuilder.FormatDistance(report.MouseDistanceMeters);
+        OverviewWheelSub.Text = $"滾輪 {report.WheelScrolls:N0} 次";
+
+        OverviewHourlyChart.SetData(hourly);
+        RenderAppsList(OverviewTopAppsPanel, report.TopApps, showExcludeButton: false);
+    }
+
+    private void RefreshScreenTimeTab()
+    {
+        DateOnly today = DateOnly.FromDateTime(DateTime.Today);
+        var (start, end) = ResolveSelectedRange(ScreenTimeRangeCombo.SelectedIndex, today);
+
+        var calendarSummaries = _coordinator.Repository.GetDailySummaries(today.AddDays(-120), today);
+        ScreenTimeCalendarHeatmap.SetData(calendarSummaries, today);
+
+        var apps = _coordinator.Repository.GetAppUsage(start, end, limit: 30);
+        RenderAppsList(ScreenTimeAppsPanel, apps, showExcludeButton: true);
+    }
+
+    private void RefreshInputStatsTab()
+    {
+        DateOnly today = DateOnly.FromDateTime(DateTime.Today);
+        var (start, end) = ResolveSelectedRange(InputStatsRangeCombo.SelectedIndex, today);
+
+        var keyCounts = _coordinator.Repository.GetKeyCounts(start, end);
+        KeyboardHeatmap.SetData(keyCounts);
+
+        var shortcuts = _coordinator.Repository.GetShortcutCounts(start, end, limit: 15);
+        RenderShortcutsList(ShortcutsRankPanel, shortcuts);
+
+        var dailies = _coordinator.Repository.GetDailySummaries(start, end);
+        long left = dailies.Sum(d => d.LeftClicks);
+        long right = dailies.Sum(d => d.RightClicks);
+        long middle = dailies.Sum(d => d.MiddleClicks);
+        long other = dailies.Sum(d => d.OtherClicks);
+        long wheel = dailies.Sum(d => d.WheelScrolls);
+        double distM = dailies.Sum(d => d.MouseDistanceMeters);
+        RenderMouseBreakdown(MouseBreakdownPanel, left, right, middle, other, wheel, distM);
+    }
+
+    private void RefreshReportTab()
+    {
+        ReportPeriodKind kind = ReportPeriodCombo.SelectedIndex switch
+        {
+            1 => ReportPeriodKind.Weekly,
+            2 => ReportPeriodKind.Monthly,
+            _ => ReportPeriodKind.Daily
+        };
+
+        _currentReport = ActivityReportBuilder.Build(_coordinator.Repository, kind, _reportAnchorDate);
+        ReportPreviewCard.BindReport(_currentReport);
+    }
+
+    private static (DateOnly Start, DateOnly End) ResolveSelectedRange(int index, DateOnly today) => index switch
+    {
+        1 => (today.AddDays(-6), today),
+        2 => (today.AddDays(-29), today),
+        _ => (today, today)
+    };
+
+    private void RenderAppsList(StackPanel container, IReadOnlyList<AppUsageRecord> apps, bool showExcludeButton)
+    {
+        container.Children.Clear();
+        if (apps.Count == 0)
+        {
+            container.Children.Add(new TextBlock
+            {
+                Text = "這段期間還沒有應用程式使用紀錄。",
+                FontSize = 12.5,
+                Foreground = new SolidColorBrush(Color.FromRgb(0x9A, 0x86, 0x72)),
+                Margin = new Thickness(0, 8, 0, 8)
+            });
+            return;
+        }
+
+        long totalSec = Math.Max(1, apps.Sum(a => a.ActiveSeconds));
+        long maxSec = Math.Max(1, apps.Max(a => a.ActiveSeconds));
+
+        foreach (var app in apps)
+        {
+            var rowPanel = new StackPanel { Margin = new Thickness(0, 4, 0, 8) };
+            var header = new DockPanel();
+
+            if (showExcludeButton)
+            {
+                string proc = app.ProcessName;
+                var excludeBtn = new Button
+                {
+                    Content = "排除",
+                    FontSize = 11,
+                    Padding = new Thickness(8, 2, 8, 2),
+                    Margin = new Thickness(8, 0, 0, 0),
+                    Style = (Style)FindResource("WarmButtonStyle")
+                };
+                excludeBtn.Click += (_, _) =>
+                {
+                    if (_coordinator.Settings.AddExcludedProcess(proc))
+                    {
+                        _saveSettingsCallback();
+                        RefreshExcludedAppsList();
+                        MessageBox.Show($"已將 {proc} 加入排除名單，之後將不再計入螢幕時間。", "已加入排除", MessageBoxButton.OK, MessageBoxImage.Information);
+                    }
+                };
+                DockPanel.SetDock(excludeBtn, Dock.Right);
+                header.Children.Add(excludeBtn);
+            }
+
+            double sharePct = app.ActiveSeconds * 100.0 / totalSec;
+            var durBlock = new TextBlock
+            {
+                Text = $"{ActivityReportBuilder.FormatDuration(app.ActiveSeconds)} ({sharePct:0.0}%)",
+                FontSize = 12,
+                Foreground = new SolidColorBrush(Color.FromRgb(0x7D, 0x68, 0x54)),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            DockPanel.SetDock(durBlock, Dock.Right);
+            header.Children.Add(durBlock);
+
+            var titleStack = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
+            titleStack.Children.Add(new TextBlock
+            {
+                Text = app.DisplayName,
+                FontSize = 13,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = new SolidColorBrush(Color.FromRgb(0x4A, 0x35, 0x25)),
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            titleStack.Children.Add(new TextBlock
+            {
+                Text = $"  ({app.ProcessName})",
+                FontSize = 11.5,
+                Foreground = new SolidColorBrush(Color.FromRgb(0xA6, 0x93, 0x7F)),
+                VerticalAlignment = VerticalAlignment.Bottom
+            });
+            header.Children.Add(titleStack);
+            rowPanel.Children.Add(header);
+
+            double ratio = Math.Clamp((double)app.ActiveSeconds / maxSec, 0.03, 1.0);
+            var barBg = new Border
+            {
+                Height = 7,
+                CornerRadius = new CornerRadius(3.5),
+                Background = new SolidColorBrush(Color.FromRgb(0xF5, 0xEC, 0xE1)),
+                Margin = new Thickness(0, 4, 0, 0)
+            };
+            var barGrid = new Grid();
+            barGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(ratio, GridUnitType.Star) });
+            barGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0.001, 1.0 - ratio), GridUnitType.Star) });
+            var fill = new Border
+            {
+                CornerRadius = new CornerRadius(3.5),
+                Background = new SolidColorBrush(Color.FromRgb(0xF2, 0x99, 0x5A))
+            };
+            Grid.SetColumn(fill, 0);
+            barGrid.Children.Add(fill);
+            barBg.Child = barGrid;
+            rowPanel.Children.Add(barBg);
+
+            container.Children.Add(rowPanel);
+        }
+    }
+
+    private static void RenderShortcutsList(StackPanel container, IReadOnlyList<ShortcutCountRecord> shortcuts)
+    {
+        container.Children.Clear();
+        if (shortcuts.Count == 0)
+        {
+            container.Children.Add(new TextBlock
+            {
+                Text = "尚無快捷鍵紀錄（僅統計 Ctrl / Alt / Win 組合鍵）。",
+                FontSize = 12.5,
+                Foreground = new SolidColorBrush(Color.FromRgb(0x9A, 0x86, 0x72)),
+                Margin = new Thickness(0, 6, 0, 6)
+            });
+            return;
+        }
+
+        foreach (var sc in shortcuts)
+        {
+            var row = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
+            var count = new TextBlock
+            {
+                Text = $"{sc.PressCount:N0} 次",
+                FontSize = 12.5,
+                Foreground = new SolidColorBrush(Color.FromRgb(0x7D, 0x68, 0x54)),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            DockPanel.SetDock(count, Dock.Right);
+            row.Children.Add(count);
+
+            var badge = new Border
+            {
+                Background = new SolidColorBrush(Color.FromRgb(0xFF, 0xED, 0xDB)),
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(9, 3, 9, 3),
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
+                Child = new TextBlock
+                {
+                    Text = sc.Combo,
+                    FontSize = 12.5,
+                    FontWeight = FontWeights.SemiBold,
+                    Foreground = new SolidColorBrush(Color.FromRgb(0xB8, 0x52, 0x26))
+                }
+            };
+            row.Children.Add(badge);
+            container.Children.Add(row);
+        }
+    }
+
+    private static void RenderMouseBreakdown(
+        StackPanel container,
+        long left,
+        long right,
+        long middle,
+        long other,
+        long wheel,
+        double distM)
+    {
+        container.Children.Clear();
+
+        void AddStatRow(string label, string value)
+        {
+            var dp = new DockPanel { Margin = new Thickness(0, 5, 0, 5) };
+            var valText = new TextBlock
+            {
+                Text = value,
+                FontSize = 13.5,
+                FontWeight = FontWeights.Bold,
+                Foreground = new SolidColorBrush(Color.FromRgb(0x4A, 0x35, 0x25))
+            };
+            DockPanel.SetDock(valText, Dock.Right);
+            dp.Children.Add(valText);
+            dp.Children.Add(new TextBlock
+            {
+                Text = label,
+                FontSize = 13,
+                Foreground = new SolidColorBrush(Color.FromRgb(0x7D, 0x68, 0x54))
+            });
+            container.Children.Add(dp);
+        }
+
+        AddStatRow("左鍵點擊", $"{left:N0} 次");
+        AddStatRow("右鍵點擊", $"{right:N0} 次");
+        AddStatRow("中鍵點擊", $"{middle:N0} 次");
+        AddStatRow("側鍵點擊", $"{other:N0} 次");
+        AddStatRow("滾輪滾動", $"{wheel:N0} 次");
+        AddStatRow("移動總里程", ActivityReportBuilder.FormatDistance(distM));
+        AddStatRow("趣味換算", $"約繞書桌 {distM / 3.0:0.1} 圈");
+    }
+
+    private void LoadSettingsControls()
+    {
+        var s = _coordinator.Settings;
+        LaunchOnStartupCheck.IsChecked = _getStartupEnabled?.Invoke() ?? false;
+        LaunchOnStartupCheck.IsEnabled = _setStartupEnabled != null;
+        EnableMorningGreetingCheck.IsChecked = s.EnableMorningGreeting;
+        EnableTrackingCheck.IsChecked = s.IsEnabled;
+        IgnoreFullscreenCheck.IsChecked = s.IgnoreIdleOnFullscreen;
+        IgnoreAudioCheck.IsChecked = s.IgnoreIdleOnAudioPlayback;
+
+        int matchedIndex = 2; // 5 min default
+        for (int i = 0; i < IdleMinutesCombo.Items.Count; i++)
+        {
+            if (IdleMinutesCombo.Items[i] is ComboBoxItem item &&
+                int.TryParse(item.Tag?.ToString(), out int sec) &&
+                sec == s.IdleThresholdSeconds)
+            {
+                matchedIndex = i;
+                break;
+            }
+        }
+        IdleMinutesCombo.SelectedIndex = matchedIndex;
+        RefreshExcludedAppsList();
+    }
+
+    private void RefreshExcludedAppsList()
+    {
+        ExcludedAppsList.ItemsSource = null;
+        ExcludedAppsList.ItemsSource = _coordinator.Settings.ExcludedProcesses.ToList();
+    }
+
+    private void OnTogglePauseClick(object sender, RoutedEventArgs e)
+    {
+        _coordinator.SetManualPaused(!_coordinator.IsManuallyPaused);
+        UpdateTrackingStatusUi();
+    }
+
+    private void OnRefreshClick(object sender, RoutedEventArgs e) => RefreshAllViews();
+
+    private void OnTabSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isInitializingControls || e.Source != MainTabs) return;
+        RefreshAllViews();
+    }
+
+    private void OnRangeFilterChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isInitializingControls) return;
+        RefreshScreenTimeTab();
+        RefreshInputStatsTab();
+    }
+
+    private void OnReportSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isInitializingControls) return;
+        RefreshReportTab();
+    }
+
+    private void OnPrevPeriodClick(object sender, RoutedEventArgs e)
+    {
+        _reportAnchorDate = ReportPeriodCombo.SelectedIndex switch
+        {
+            1 => _reportAnchorDate.AddDays(-7),
+            2 => _reportAnchorDate.AddMonths(-1),
+            _ => _reportAnchorDate.AddDays(-1)
+        };
+        RefreshReportTab();
+    }
+
+    private void OnTodayPeriodClick(object sender, RoutedEventArgs e)
+    {
+        _reportAnchorDate = DateOnly.FromDateTime(DateTime.Today);
+        RefreshReportTab();
+    }
+
+    private void OnNextPeriodClick(object sender, RoutedEventArgs e)
+    {
+        DateOnly next = ReportPeriodCombo.SelectedIndex switch
+        {
+            1 => _reportAnchorDate.AddDays(7),
+            2 => _reportAnchorDate.AddMonths(1),
+            _ => _reportAnchorDate.AddDays(1)
+        };
+        DateOnly today = DateOnly.FromDateTime(DateTime.Today);
+        _reportAnchorDate = next > today ? today : next;
+        RefreshReportTab();
+    }
+
+    private void OnExportPngClick(object sender, RoutedEventArgs e)
+    {
+        if (_currentReport == null) return;
+
+        var dialog = new SaveFileDialog
+        {
+            Title = "匯出活動報告 PNG 分享卡",
+            Filter = "PNG 圖片 (*.png)|*.png",
+            FileName = $"chiikawa_report_{_currentReport.StartDate:yyyyMMdd}.png"
+        };
+
+        if (dialog.ShowDialog(this) != true) return;
+
+        try
+        {
+            ReportShareCardControl.ExportReportToPng(_currentReport, dialog.FileName);
+            MessageBox.Show($"報告卡片已匯出至：\n{dialog.FileName}", "匯出成功", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            CrashLogger.Log(ex, "StatsDashboardWindow.ExportPng");
+            MessageBox.Show($"匯出 PNG 時發生錯誤：{ex.Message}", "匯出失敗", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void OnSettingsChanged(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializingControls) return;
+
+        _coordinator.SetEnabled(EnableTrackingCheck.IsChecked == true);
+        _coordinator.Settings.EnableMorningGreeting = EnableMorningGreetingCheck.IsChecked == true;
+        _coordinator.Settings.IgnoreIdleOnFullscreen = IgnoreFullscreenCheck.IsChecked == true;
+        _coordinator.Settings.IgnoreIdleOnAudioPlayback = IgnoreAudioCheck.IsChecked == true;
+        _saveSettingsCallback();
+        UpdateTrackingStatusUi();
+    }
+
+    private void OnLaunchOnStartupClick(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializingControls || _setStartupEnabled == null) return;
+        bool desired = LaunchOnStartupCheck.IsChecked == true;
+        bool ok = _setStartupEnabled(desired);
+        if (!ok)
+        {
+            _isInitializingControls = true;
+            LaunchOnStartupCheck.IsChecked = _getStartupEnabled?.Invoke() ?? false;
+            _isInitializingControls = false;
+        }
+    }
+
+    private void OnPreviewMorningGreetingClick(object sender, RoutedEventArgs e)
+    {
+        _previewMorningGreeting?.Invoke();
+    }
+
+    private void OnIdleMinutesChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isInitializingControls) return;
+        if (IdleMinutesCombo.SelectedItem is ComboBoxItem item &&
+            int.TryParse(item.Tag?.ToString(), out int seconds))
+        {
+            _coordinator.Settings.IdleThresholdSeconds = seconds;
+            _saveSettingsCallback();
+        }
+    }
+
+    private void OnAddExcludedAppClick(object sender, RoutedEventArgs e)
+    {
+        string input = ExcludedAppInput.Text?.Trim() ?? string.Empty;
+        if (string.IsNullOrEmpty(input)) return;
+
+        if (_coordinator.Settings.AddExcludedProcess(input))
+        {
+            ExcludedAppInput.Clear();
+            RefreshExcludedAppsList();
+            _saveSettingsCallback();
+        }
+    }
+
+    private void OnRemoveExcludedAppClick(object sender, RoutedEventArgs e)
+    {
+        if (ExcludedAppsList.SelectedItem is string selected &&
+            _coordinator.Settings.RemoveExcludedProcess(selected))
+        {
+            RefreshExcludedAppsList();
+            _saveSettingsCallback();
+        }
+    }
+
+    private void OnExportJsonClick(object sender, RoutedEventArgs e)
+    {
+        _coordinator.Flush();
+        var dialog = new SaveFileDialog
+        {
+            Title = "匯出活動統計 JSON 備份",
+            Filter = "JSON 檔案 (*.json)|*.json",
+            FileName = $"chiikawa_stats_backup_{DateTime.Now:yyyyMMdd}.json"
+        };
+
+        if (dialog.ShowDialog(this) != true) return;
+
+        try
+        {
+            if (_coordinator.Repository.ExportAllToJson(dialog.FileName))
+            {
+                MessageBox.Show($"統計備份已匯出至：\n{dialog.FileName}", "匯出成功", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+        }
+        catch (Exception ex)
+        {
+            CrashLogger.Log(ex, "StatsDashboardWindow.ExportJson");
+            MessageBox.Show($"匯出 JSON 失敗：{ex.Message}", "匯出失敗", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void OnClearDataClick(object sender, RoutedEventArgs e)
+    {
+        var result = MessageBox.Show(
+            "確定要永久清除所有已記錄的鍵鼠與螢幕時間統計嗎？此操作無法復原。",
+            "清除確認",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning);
+
+        if (result != MessageBoxResult.Yes) return;
+
+        _coordinator.Flush();
+        if (_coordinator.Repository.ClearAllData())
+        {
+            RefreshAllViews();
+            MessageBox.Show("已清除所有統計紀錄。", "完成", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+    }
+}

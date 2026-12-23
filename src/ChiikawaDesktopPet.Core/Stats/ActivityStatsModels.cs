@@ -1,0 +1,119 @@
+// src/ChiikawaDesktopPet.Core/Stats/ActivityStatsModels.cs
+using System;
+using System.Collections.Generic;
+
+namespace ChiikawaDesktopPet.Core.Stats;
+
+public enum MouseClickKind
+{
+    Left,
+    Right,
+    Middle,
+    Other
+}
+
+public enum StatsRepositoryOpenStatus
+{
+    Ready,
+    LockedOrIoError,
+    CorruptRecovered,
+    Failed
+}
+
+public sealed record DailySummaryRecord(
+    DateOnly Date,
+    long ActiveSeconds,
+    long KeyPresses,
+    long LeftClicks,
+    long RightClicks,
+    long MiddleClicks,
+    long OtherClicks,
+    long WheelScrolls,
+    double MouseDistancePx,
+    double MouseDistanceMeters)
+{
+    public long TotalClicks => LeftClicks + RightClicks + MiddleClicks + OtherClicks;
+}
+
+public sealed record HourlyActivityRecord(
+    int Hour,
+    long ActiveSeconds,
+    long KeyPresses,
+    long MouseClicks);
+
+public sealed record AppUsageRecord(
+    string ProcessName,
+    string DisplayName,
+    long ActiveSeconds);
+
+public sealed record KeyCountRecord(
+    int VkCode,
+    string KeyLabel,
+    long PressCount);
+
+public sealed record ShortcutCountRecord(
+    string Combo,
+    long PressCount);
+
+public sealed class DailyDelta
+{
+    public long ActiveSeconds { get; set; }
+    public long KeyPresses { get; set; }
+    public long LeftClicks { get; set; }
+    public long RightClicks { get; set; }
+    public long MiddleClicks { get; set; }
+    public long OtherClicks { get; set; }
+    public long WheelScrolls { get; set; }
+    public double MouseDistancePx { get; set; }
+    public double MouseDistanceMeters { get; set; }
+
+    public bool IsEmpty =>
+        ActiveSeconds == 0 &&
+        KeyPresses == 0 &&
+        LeftClicks == 0 &&
+        RightClicks == 0 &&
+        MiddleClicks == 0 &&
+        OtherClicks == 0 &&
+        WheelScrolls == 0 &&
+        MouseDistancePx == 0 &&
+        MouseDistanceMeters == 0;
+}
+
+public sealed class HourlyDelta
+{
+    public long ActiveSeconds { get; set; }
+    public long KeyPresses { get; set; }
+    public long MouseClicks { get; set; }
+}
+
+public sealed class AppUsageDelta
+{
+    public string DisplayName { get; set; } = string.Empty;
+    public long ActiveSeconds { get; set; }
+}
+
+public sealed class ActivityStatsDelta
+{
+    public Dictionary<DateOnly, DailyDelta> Daily { get; } = new();
+    public Dictionary<(DateOnly Date, int Hour), HourlyDelta> Hourly { get; } = new();
+    public Dictionary<(DateOnly Date, string ProcessName), AppUsageDelta> AppUsage { get; } = new();
+    public Dictionary<(DateOnly Date, int VkCode), long> KeyCounts { get; } = new();
+    public Dictionary<(DateOnly Date, string Combo), long> ShortcutCounts { get; } = new();
+
+    public bool IsEmpty =>
+        Daily.Count == 0 &&
+        Hourly.Count == 0 &&
+        AppUsage.Count == 0 &&
+        KeyCounts.Count == 0 &&
+        ShortcutCounts.Count == 0;
+}
+
+public sealed class StatsExportBundle
+{
+    public string ExportedAtUtc { get; set; } = string.Empty;
+    public int SchemaVersion { get; set; } = 1;
+    public List<DailySummaryRecord> DailySummaries { get; set; } = new();
+    public List<AppUsageRecord> TopApps { get; set; } = new();
+    public List<KeyCountRecord> KeyCounts { get; set; } = new();
+    public List<ShortcutCountRecord> ShortcutCounts { get; set; } = new();
+}

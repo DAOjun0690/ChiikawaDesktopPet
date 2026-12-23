@@ -16,6 +16,12 @@ public sealed class GlobalKeyboardHook : IDisposable
 
     public bool IsActive => _hookId != IntPtr.Zero;
 
+    /// <summary>
+    /// Optional predicate consulted by Stop(force: false) so shared consumers (e.g. BongoWindow hiding)
+    /// do not tear down the hook while another active consumer (e.g. ActivityTrackingCoordinator) still needs it.
+    /// </summary>
+    public Func<bool>? ShouldKeepAlive { get; set; }
+
     public GlobalKeyboardHook()
     {
         // Maintain a strong reference to prevent GC collecting the delegate
@@ -33,8 +39,13 @@ public sealed class GlobalKeyboardHook : IDisposable
         _hookId = NativeMethods.SetWindowsHookEx(NativeMethods.WH_KEYBOARD_LL, _hookProc, hMod, 0);
     }
 
-    public void Stop()
+    public void Stop(bool force = false)
     {
+        if (!force && ShouldKeepAlive?.Invoke() == true)
+        {
+            return;
+        }
+
         if (_hookId != IntPtr.Zero)
         {
             NativeMethods.UnhookWindowsHookEx(_hookId);
@@ -66,7 +77,7 @@ public sealed class GlobalKeyboardHook : IDisposable
     {
         if (!_isDisposed)
         {
-            Stop();
+            Stop(force: true);
             _isDisposed = true;
         }
     }

@@ -13,6 +13,8 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using ChiikawaDesktopPet.Core;
+using ChiikawaDesktopPet.Core.Stats;
+using ChiikawaDesktopPet.Wpf.Stats;
 using Application = System.Windows.Application;
 using MenuItem = System.Windows.Forms.ToolStripMenuItem;
 
@@ -386,6 +388,12 @@ public partial class App : Application
     private MenuItem? _bongoSkinsMenu;
     private BongoWindow? _bongoWindow;
     private AboutDialog? _aboutDialog;
+    private StatsDashboardWindow? _statsDashboardWindow;
+    private MorningGreetingWindow? _morningGreetingWindow;
+    private readonly WindowsStartupManager _startupManager = new();
+    private MenuItem? _launchOnStartupItem;
+    private MenuItem? _toggleStatsPauseItem;
+    private ActivityTrackingCoordinator? _activityCoordinator;
     private GlobalKeyboardHook? _globalKeyboardHook;
     private GlobalMouseHook? _globalMouseHook;
     private BongoSkinManager? _bongoSkinManager;
@@ -595,8 +603,16 @@ public partial class App : Application
         }
 
         _bongoSkinManager = new BongoSkinManager();
+        _startupManager.SyncExecutablePathIfEnabled();
+        _settings.LaunchOnWindowsStartup = _startupManager.IsEnabled();
         _globalKeyboardHook = new GlobalKeyboardHook();
         _globalMouseHook = new GlobalMouseHook();
+        _activityCoordinator = new ActivityTrackingCoordinator(
+            _settings.ActivityStats,
+            _globalKeyboardHook,
+            _globalMouseHook,
+            isBongoActivePredicate: () => _settings.Bongo.IsEnabled && _bongoWindow is { IsVisible: true });
+        var statsOpenStatus = _activityCoordinator.Initialize();
         _bongoWindow = CreateBongoWindow();
         // ponytail: defer ShowBongo() & WH_MOUSE_LL hook installation until after character restore finishes to prevent OS-wide mouse freeze on startup
         ClickThroughManager.Instance.PauseHook();
@@ -762,6 +778,38 @@ public partial class App : Application
         };
         _trayContextMenu.Items.Add(autoSaveItem);
 
+        _launchOnStartupItem = new MenuItem("隨 Windows 自動啟動")
+        {
+            CheckOnClick = true,
+            Checked = _settings.LaunchOnWindowsStartup
+        };
+        _launchOnStartupItem.Click += (_, _) =>
+        {
+            SetLaunchOnWindowsStartup(_launchOnStartupItem.Checked);
+        };
+        _trayContextMenu.Items.Add(_launchOnStartupItem);
+
+        _trayContextMenu.Items.Add(new ToolStripSeparator());
+
+        var statsDashboardItem = new MenuItem("📊 活動統計與報告");
+        statsDashboardItem.Click += (_, _) => ShowStatsDashboard();
+        _trayContextMenu.Items.Add(statsDashboardItem);
+
+        _toggleStatsPauseItem = new MenuItem("暫停活動統計")
+        {
+            CheckOnClick = true,
+            Checked = _activityCoordinator?.IsManuallyPaused == true
+        };
+        _toggleStatsPauseItem.Click += (_, _) =>
+        {
+            _activityCoordinator?.SetManualPaused(_toggleStatsPauseItem.Checked);
+        };
+        if (_activityCoordinator != null)
+        {
+            _activityCoordinator.TrackingStateChanged += SyncStatsTrayMenuState;
+        }
+        _trayContextMenu.Items.Add(_toggleStatsPauseItem);
+
         _trayContextMenu.Items.Add(new ToolStripSeparator());
 
         var exportItem = new MenuItem("匯出角色配置...");
@@ -823,6 +871,11 @@ public partial class App : Application
         if (_settingsLoadLocked)
         {
             _trayIcon.ShowBalloonTip(5000, "設定檔被鎖定", "settings.json 目前無法讀取，本次執行期間的設定變更不會儲存。", ToolTipIcon.Warning);
+        }
+
+        if (statsOpenStatus == StatsRepositoryOpenStatus.LockedOrIoError)
+        {
+            _trayIcon.ShowBalloonTip(5000, "統計資料庫被鎖定", "stats.db 目前無法寫入，本次執行期間將暫停寫入活動統計。", ToolTipIcon.Warning);
         }
         _trayIcon.DoubleClick += (_, _) =>
         {
@@ -891,6 +944,8 @@ public partial class App : Application
         ClickThroughManager.Instance.ResumeHook();
 
         _hasCompletedStartup = true;
+        _activityCoordinator?.Start();
+        ScheduleMorningGreetingIfNeeded();
         if (!restored && _settings.AutoSaveProfile)
         {
             SaveAutoSaveProfile(force: true);
@@ -1350,6 +1405,9 @@ public partial class App : Application
         }
 
         _bongoWindow?.PauseForBossKey();
+        _activityCoordinator?.EnterBossKeyPause();
+        CloseStatsDashboardIfOpen();
+        CloseMorningGreetingIfOpen();
 
         if (_trayContextMenu != null && _unsealMenuItem != null && _unsealSeparator != null)
         {
@@ -1417,6 +1475,7 @@ public partial class App : Application
         ClickThroughManager.Instance.ResumeHook();
         InteractionCoordinator.Instance.ResumeScanning();
         StartZOrderWatchdog();
+        _activityCoordinator?.ExitBossKeyPause();
     }
 
     private void PopulateBongoSkinsMenu(MenuItem parent)
@@ -1524,8 +1583,9 @@ public partial class App : Application
         try
         {
             _isRestoringProfile = true;
-            _globalKeyboardHook?.Stop();
-            _globalMouseHook?.Stop();
+            _activityCoordinator?.BeginProfileRestore();
+            _globalKeyboardHook?.Stop(force: true);
+            _globalMouseHook?.Stop(force: true);
             ClickThroughManager.Instance.PauseHook();
 
             KickAllCharacters();
@@ -1560,6 +1620,7 @@ public partial class App : Application
                     if (_globalMouseHook is { IsActive: false }) _globalMouseHook.Start();
                 }
             }
+            _activityCoordinator?.EndProfileRestore();
         }
 
         // 還原期間 ScheduleAutoSave 被擋下、dirty 不會設起，必須 force；放在 finally 外，中途丟例外時不會用半套場景覆寫存檔
@@ -2186,6 +2247,7 @@ public partial class App : Application
             instance.Window.PauseForSystemSuspend();
         }
         _bongoWindow?.PauseForSystemSuspend();
+        _activityCoordinator?.EnterSystemSuspend();
 
         StopZOrderWatchdog();
         ClickThroughManager.Instance.PauseHook();
@@ -2233,6 +2295,7 @@ public partial class App : Application
                     InteractionCoordinator.Instance.ResumeScanning();
                     StartZOrderWatchdog();
                 }
+                _activityCoordinator?.ExitSystemSuspend();
 
                 RefreshAllVisualSurfaces(clampToScreen: true);
             },
@@ -2393,6 +2456,10 @@ public partial class App : Application
         PrepareWindowsForShutdown();
 
         ClickThroughManager.Instance.PauseHook();
+        CloseMorningGreetingIfOpen();
+        CloseStatsDashboardIfOpen();
+        _activityCoordinator?.Dispose();
+        _activityCoordinator = null;
         _globalKeyboardHook?.Dispose();
         _globalKeyboardHook = null;
         _globalMouseHook?.Dispose();
@@ -2530,6 +2597,11 @@ public partial class App : Application
             _bongoWindow = null;
         }
 
+        CloseMorningGreetingIfOpen();
+        CloseStatsDashboardIfOpen();
+        _activityCoordinator?.Dispose();
+        _activityCoordinator = null;
+
         _globalKeyboardHook?.Dispose();
         _globalKeyboardHook = null;
         _globalMouseHook?.Dispose();
@@ -2563,6 +2635,159 @@ public partial class App : Application
         _aboutDialog.Closed += (_, _) => _aboutDialog = null;
         _aboutDialog.Show();
         _aboutDialog.Activate();
+    }
+
+    private void SyncStatsTrayMenuState()
+    {
+        if (_toggleStatsPauseItem == null || _activityCoordinator == null) return;
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(SyncStatsTrayMenuState);
+            return;
+        }
+        _toggleStatsPauseItem.Checked = _activityCoordinator.IsManuallyPaused;
+        _toggleStatsPauseItem.Enabled = _settings.ActivityStats.IsEnabled;
+    }
+
+    private bool SetLaunchOnWindowsStartup(bool enabled)
+    {
+        if (_startupManager.SetEnabled(enabled, out string? errorMessage))
+        {
+            _settings.LaunchOnWindowsStartup = enabled;
+            if (_launchOnStartupItem != null)
+            {
+                _launchOnStartupItem.Checked = enabled;
+            }
+            SaveSettingsSafe();
+            return true;
+        }
+
+        bool actual = _startupManager.IsEnabled();
+        _settings.LaunchOnWindowsStartup = actual;
+        if (_launchOnStartupItem != null)
+        {
+            _launchOnStartupItem.Checked = actual;
+        }
+
+        System.Windows.MessageBox.Show(
+            $"無法更新 Windows 開機啟動設定：{errorMessage ?? "權限不足或被系統原則阻擋"}",
+            "開機啟動設定失敗",
+            MessageBoxButton.OK,
+            MessageBoxImage.Warning);
+        return false;
+    }
+
+    private void ScheduleMorningGreetingIfNeeded()
+    {
+        if (_activityCoordinator == null) return;
+        DateOnly today = DateOnly.FromDateTime(DateTime.Today);
+        if (!MorningGreetingBuilder.ShouldShowToday(_settings.ActivityStats, today))
+        {
+            return;
+        }
+
+        var delayTimer = new System.Windows.Threading.DispatcherTimer(
+            TimeSpan.FromMilliseconds(1200),
+            System.Windows.Threading.DispatcherPriority.Background,
+            (s, _) =>
+            {
+                if (s is System.Windows.Threading.DispatcherTimer t) t.Stop();
+                if (_isShuttingDown || IsAllHidden || _isSystemSuspended || _activityCoordinator == null)
+                {
+                    return;
+                }
+
+                // Skip popup if user is currently in a fullscreen game or presentation
+                var probe = new Win32SystemActivityProbe();
+                if (probe.IsFullscreenActive())
+                {
+                    return;
+                }
+
+                MorningGreetingBuilder.MarkShownToday(_settings.ActivityStats, DateOnly.FromDateTime(DateTime.Today));
+                SaveSettingsSafe();
+                ShowMorningGreetingCard();
+            },
+            Dispatcher);
+        delayTimer.Start();
+    }
+
+    private void ShowMorningGreetingCard()
+    {
+        if (_activityCoordinator == null || _isShuttingDown || IsAllHidden) return;
+        CloseMorningGreetingIfOpen();
+
+        _activityCoordinator.Flush();
+        var summary = MorningGreetingBuilder.Build(_activityCoordinator.Repository, DateTime.Now);
+        _morningGreetingWindow = new MorningGreetingWindow(summary, () => ShowStatsDashboard(initialTabIndex: 3));
+        _morningGreetingWindow.Closed += (_, _) => _morningGreetingWindow = null;
+        _morningGreetingWindow.Show();
+    }
+
+    private void CloseMorningGreetingIfOpen()
+    {
+        if (_morningGreetingWindow == null) return;
+        try
+        {
+            _morningGreetingWindow.Close();
+        }
+        catch
+        {
+            // Ignore close errors during Boss Key or shutdown
+        }
+        _morningGreetingWindow = null;
+    }
+
+    private void ShowStatsDashboard(int? initialTabIndex = null)
+    {
+        if (_activityCoordinator == null) return;
+        if (IsAllHidden)
+        {
+            UnhideAllCharacters();
+        }
+
+        if (_statsDashboardWindow != null)
+        {
+            if (_statsDashboardWindow.WindowState == WindowState.Minimized)
+            {
+                _statsDashboardWindow.WindowState = WindowState.Normal;
+            }
+            if (initialTabIndex.HasValue)
+            {
+                _statsDashboardWindow.SelectTab(initialTabIndex.Value);
+            }
+            _statsDashboardWindow.RefreshAllViews();
+            _statsDashboardWindow.Activate();
+            return;
+        }
+
+        _statsDashboardWindow = new StatsDashboardWindow(
+            _activityCoordinator,
+            () => SaveSettingsSafe(),
+            getStartupEnabled: () => _startupManager.IsEnabled(),
+            setStartupEnabled: SetLaunchOnWindowsStartup,
+            previewMorningGreeting: ShowMorningGreetingCard);
+        if (initialTabIndex.HasValue)
+        {
+            _statsDashboardWindow.SelectTab(initialTabIndex.Value);
+        }
+        _statsDashboardWindow.Closed += (_, _) => _statsDashboardWindow = null;
+        _statsDashboardWindow.Show();
+        _statsDashboardWindow.Activate();
+    }
+
+    private void CloseStatsDashboardIfOpen()
+    {
+        if (_statsDashboardWindow == null) return;
+        try
+        {
+            _statsDashboardWindow.Close();
+        }
+        catch
+        {
+            // Ignore close errors during Boss Key or shutdown
+        }
+        _statsDashboardWindow = null;
     }
 
 }
